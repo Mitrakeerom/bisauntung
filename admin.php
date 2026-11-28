@@ -397,7 +397,7 @@ if (!$logged) {
             }
             $punyaToken = $tokenBaru !== '' || fonnte_token() !== '';
             if (($kv['otp_aktif'] === '1' || $kv['notif_aktif'] === '1') && !$punyaToken) {
-                flash_set('bad', 'Isi token perangkat Fonnte lebih dulu sebelum mengaktifkan OTP atau notifikasi.');
+                flash_set('bad', 'Isi token perangkat Tristan lebih dulu sebelum mengaktifkan OTP atau notifikasi.');
                 redirect('admin.php?tab=pengaturan#wa');
             }
             if ($kv['notif_admin'] === '1' && $kv['notif_admin_wa'] === '') {
@@ -421,7 +421,7 @@ if (!$logged) {
                 redirect('admin.php?tab=pengaturan#wa');
             }
             $dev   = fonnte_perangkat();
-            $kirim = fonnte_kirim($nomorTes, SITE_NAME . "\nPesan uji gateway WhatsApp.\nBila pesan ini diterima, pengaturan Fonnte berhasil.");
+            $kirim = fonnte_kirim($nomorTes, SITE_NAME . "\nPesan uji gateway WhatsApp.\nBila pesan ini diterima, pengaturan Tristan berhasil.");
             if (!empty($kirim['ok'])) {
                 flash_set('ok', 'Pesan uji terkirim ke ' . mask_wa($nomorTes) . '. Perangkat: '
                     . (!empty($dev['terhubung']) ? 'terhubung' : 'status tidak terbaca')
@@ -2096,8 +2096,8 @@ foreach ($waAsli as $b) {
       </div>
 
       <div class="adm-card" id="wa">
-        <h2>WhatsApp gateway (Fonnte)</h2>
-        <p class="sub">Kode OTP untuk memverifikasi nomor pembeli, serta notifikasi otomatis saat pesanan dibuat, dibayar, dikirim, ditolak, atau saat ada pemenang undian. Pesan dikirim lewat perangkat WhatsApp yang terhubung ke akun Fonnte.</p>
+        <h2>WhatsApp gateway (Tristan)</h2>
+        <p class="sub">Kode OTP untuk memverifikasi nomor pembeli, serta notifikasi otomatis saat pesanan dibuat, dibayar, dikirim, ditolak, atau saat ada pemenang undian. Pesan dikirim lewat perangkat WhatsApp yang terhubung ke akun Tristan.</p>
         <?php $otpStat = otp_ringkas(); ?>
         <p class="small" style="margin:0 0 12px">
           Token perangkat:
@@ -2111,9 +2111,9 @@ foreach ($waAsli as $b) {
           <input type="hidden" name="aksi" value="set_wa">
           <div class="form-grid">
             <div class="field col-2">
-              <label for="fonnte_token">Token perangkat Fonnte</label>
-              <input class="input" id="fonnte_token" name="fonnte_token" type="password" autocomplete="off" placeholder="<?= fonnte_token() !== '' ? 'Tersimpan (…' . e(substr(fonnte_token(), -4)) . ') — kosongkan bila tidak diganti' : 'Tempel token dari fonnte.com → Device' ?>">
-              <span class="hint">Ambil di fonnte.com → menu Device → token. Hanya disimpan di server dan tidak ditampilkan kembali.</span>
+              <label for="fonnte_token">Token perangkat Tristan</label>
+              <input class="input" id="fonnte_token" name="fonnte_token" type="password" autocomplete="off" placeholder="<?= fonnte_token() !== '' ? 'Tersimpan (…' . e(substr(fonnte_token(), -4)) . ') — kosongkan bila tidak diganti' : 'Tempel token perangkat Tristan di sini' ?>">
+              <span class="hint">Ambil dari panel perangkat WhatsApp Tristan → menu Device → token. Hanya disimpan di server dan tidak ditampilkan kembali.</span>
             </div>
             <div class="field col-2">
               <label><input type="checkbox" name="otp_aktif" value="1"<?= settings_get('otp_aktif') === '1' ? ' checked' : '' ?>> Aktifkan verifikasi OTP WhatsApp</label>

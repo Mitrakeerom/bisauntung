@@ -52,7 +52,7 @@ function fonnte_permintaan(string $url, array $form = [], int $timeout = FONNTE_
 {
     $token = fonnte_token();
     if ($token === '') {
-        return ['ok' => false, 'http' => 0, 'json' => null, 'error' => 'Token Fonnte belum diisi.'];
+        return ['ok' => false, 'http' => 0, 'json' => null, 'error' => 'Token Tristan belum diisi.'];
     }
     if (!function_exists('curl_init')) {
         return ['ok' => false, 'http' => 0, 'json' => null, 'error' => 'Ekstensi cURL tidak tersedia di server.'];
@@ -80,12 +80,12 @@ function fonnte_permintaan(string $url, array $form = [], int $timeout = FONNTE_
     curl_close($ch);
 
     if ($raw === false || $err !== '') {
-        return ['ok' => false, 'http' => $http, 'json' => null, 'error' => $err !== '' ? $err : 'Tidak dapat menghubungi Fonnte.'];
+        return ['ok' => false, 'http' => $http, 'json' => null, 'error' => $err !== '' ? $err : 'Tidak dapat menghubungi gateway Tristan.'];
     }
 
     $json = json_decode((string) $raw, true);
     if (!is_array($json)) {
-        return ['ok' => false, 'http' => $http, 'json' => null, 'error' => 'Balasan Fonnte tidak dikenali (HTTP ' . $http . ').'];
+        return ['ok' => false, 'http' => $http, 'json' => null, 'error' => 'Balasan gateway Tristan tidak dikenali (HTTP ' . $http . ').'];
     }
     return ['ok' => true, 'http' => $http, 'json' => $json, 'error' => ''];
 }
@@ -156,7 +156,7 @@ function fonnte_kirim(string $wa, string $pesan): array
  */
 function fonnte_perangkat(): array
 {
-    $kosong = ['ok' => false, 'terhubung' => false, 'kuota' => null, 'perangkat' => '', 'error' => 'Token Fonnte belum diisi.'];
+    $kosong = ['ok' => false, 'terhubung' => false, 'kuota' => null, 'perangkat' => '', 'error' => 'Token Tristan belum diisi.'];
     if (!fonnte_siap()) {
         return $kosong;
     }
@@ -172,7 +172,7 @@ function fonnte_perangkat(): array
 
     if (!fonnte_sukses($j)) {
         $g = fonnte_galat($j);
-        return ['ok' => false, 'terhubung' => false, 'kuota' => $kuota, 'perangkat' => $nomor, 'error' => $g !== '' ? $g : 'Perangkat Fonnte tidak merespons.'];
+        return ['ok' => false, 'terhubung' => false, 'kuota' => $kuota, 'perangkat' => $nomor, 'error' => $g !== '' ? $g : 'Perangkat Tristan tidak merespons.'];
     }
     return [
         'ok'         => true,
