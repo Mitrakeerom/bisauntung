@@ -45,10 +45,10 @@ function fonnte_target(string $wa): string
 /**
  * Panggil API Fonnte.
  *
- * @param array<string,string> $form parameter form; kosong = GET
+ * @param array<string,string> $form parameter form; kosong = GET (kecuali $post = true)
  * @return array{ok:bool,http:int,json:?array,error:string}
  */
-function fonnte_permintaan(string $url, array $form = [], int $timeout = FONNTE_TIMEOUT): array
+function fonnte_permintaan(string $url, array $form = [], int $timeout = FONNTE_TIMEOUT, bool $post = false): array
 {
     $token = fonnte_token();
     if ($token === '') {
@@ -68,16 +68,17 @@ function fonnte_permintaan(string $url, array $form = [], int $timeout = FONNTE_
         CURLOPT_SSL_VERIFYHOST => 2,
         CURLOPT_USERAGENT      => 'BisaUntung/' . SITE_NAME,
     ];
-    if ($form !== []) {
+    if ($form !== [] || $post) {
         $opsi[CURLOPT_POST] = true;
-        $opsi[CURLOPT_POSTFIELDS] = http_build_query($form, '', '&', PHP_QUERY_RFC1738);
+        if ($form !== []) {
+            $opsi[CURLOPT_POSTFIELDS] = http_build_query($form, '', '&', PHP_QUERY_RFC1738);
+        }
     }
     curl_setopt_array($ch, $opsi);
 
     $raw  = curl_exec($ch);
     $http = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
     $err  = (string) curl_error($ch);
-    curl_close($ch);
 
     if ($raw === false || $err !== '') {
         return ['ok' => false, 'http' => $http, 'json' => null, 'error' => $err !== '' ? $err : 'Tidak dapat menghubungi gateway Tristan.'];
@@ -160,7 +161,7 @@ function fonnte_perangkat(): array
     if (!fonnte_siap()) {
         return $kosong;
     }
-    $r = fonnte_permintaan(FONNTE_API_DEVICE, [], 10);
+    $r = fonnte_permintaan(FONNTE_API_DEVICE, [], 10, true);
     if (!$r['ok']) {
         return ['ok' => false, 'terhubung' => false, 'kuota' => null, 'perangkat' => '', 'error' => $r['error']];
     }
