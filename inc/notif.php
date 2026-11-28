@@ -175,12 +175,16 @@ function notif_pesanan_buat(array $o): void
         return; // pesanan contoh tidak dikirim ke WhatsApp siapa pun
     }
     $batas = date('Y-m-d H:i', (int) strtotime((string) $o['created_at']) + BATAS_BAYAR_JAM * 3600);
-    $pesan = SITE_NAME . "\n"
-        . 'Pesanan ' . $o['kode'] . " dibuat.\n"
-        . $o['produk_nama'] . ' — ' . (int) $o['jumlah_kupon'] . ' kupon (No. ' . notif_nomor_kupon((array) $o['kupon']) . ")\n"
-        . 'Total: ' . rp((int) $o['total']) . "\n"
-        . 'Bayar sebelum ' . $batas . ' ke ' . notif_rekening((string) $o['bank']) . ".\n"
-        . 'Instruksi & unggah bukti: ' . notif_url('bayar.php?kode=' . rawurlencode((string) $o['kode']));
+    $pesan = tpl_isi('pesanan_buat', [
+        'kode'     => (string) $o['kode'],
+        'produk'   => (string) $o['produk_nama'],
+        'jumlah'   => (int) $o['jumlah_kupon'],
+        'kupon'    => notif_nomor_kupon((array) $o['kupon']),
+        'total'    => rp((int) $o['total']),
+        'batas'    => $batas,
+        'rekening' => notif_rekening((string) $o['bank']),
+        'tautan'   => notif_url('bayar.php?kode=' . rawurlencode((string) $o['kode'])),
+    ]);
     notif_antri((string) $o['wa'], $pesan, 'pesanan-buat');
 }
 
@@ -190,27 +194,38 @@ function notif_status(array $o, string $status): void
     if (!empty($o['demo'])) {
         return;
     }
-    $kode = (string) $o['kode'];
+    $kode     = (string) $o['kode'];
+    $tautan   = notif_url('lacak.php?kode=' . rawurlencode($kode));
+    $resi     = trim((string) ($o['resi'] ?? ''));
+    $catatan  = trim((string) ($o['catatan_admin'] ?? ''));
+
     switch ($status) {
         case 'dibayar':
-            $pesan = SITE_NAME . "\nPembayaran pesanan {$kode} sudah diverifikasi. "
-                . (int) $o['jumlah_kupon'] . ' kupon Anda sah dan ikut undian ' . $o['produk_nama'] . ".\n"
-                . 'Detail: ' . notif_url('lacak.php?kode=' . rawurlencode($kode));
+            $pesan = tpl_isi('dibayar', [
+                'kode'    => $kode,
+                'produk'  => (string) $o['produk_nama'],
+                'jumlah'  => (int) $o['jumlah_kupon'],
+                'tautan'  => $tautan,
+            ]);
             break;
         case 'dikirim':
-            $resi  = (string) $o['resi'];
-            $pesan = SITE_NAME . "\nPesanan {$kode} sedang dikirim."
-                . ($resi !== '' ? "\nResi: {$resi}" : '')
-                . "\nLacak: " . notif_url('lacak.php?kode=' . rawurlencode($kode));
+            $pesan = tpl_isi('dikirim', [
+                'kode'        => $kode,
+                'resi'        => $resi,
+                'baris_resi'  => $resi !== '' ? "\nResi: " . $resi : '',
+                'tautan'      => $tautan,
+            ]);
             break;
         case 'selesai':
-            $pesan = SITE_NAME . "\nPesanan {$kode} selesai. Terima kasih telah berbelanja di " . SITE_NAME . '.';
+            $pesan = tpl_isi('selesai', ['kode' => $kode, 'tautan' => $tautan]);
             break;
         case 'ditolak':
-            $catatan = trim((string) ($o['catatan_admin'] ?? ''));
-            $pesan   = SITE_NAME . "\nPesanan {$kode} ditolak."
-                . ($catatan !== '' ? "\nKeterangan: " . cut($catatan, 160) : '')
-                . "\nHubungi pengelola bila perlu bantuan: " . site_wa_link();
+            $pesan = tpl_isi('ditolak', [
+                'kode'           => $kode,
+                'catatan'        => $catatan,
+                'baris_catatan'  => $catatan !== '' ? "\nKeterangan: " . cut($catatan, 160) : '',
+                'wa_admin'       => site_wa_link(),
+            ]);
             break;
         default:
             return;
@@ -224,8 +239,10 @@ function notif_dibatalkan(array $o): void
     if (!empty($o['demo'])) {
         return;
     }
-    $pesan = SITE_NAME . "\nPesanan " . $o['kode'] . ' dibatalkan otomatis karena belum ada pembayaran dalam ' . BATAS_BAYAR_JAM . " jam.\n"
-        . 'Kupon yang sempat dikunci sudah dilepas. Silakan pesan ulang bila masih berminat.';
+    $pesan = tpl_isi('dibatalkan', [
+        'kode' => (string) $o['kode'],
+        'jam'  => BATAS_BAYAR_JAM,
+    ]);
     notif_antri((string) $o['wa'], $pesan, 'pesanan-batal');
 }
 
@@ -236,8 +253,12 @@ function notif_bukti(array $o): void
         return;
     }
     notif_antri_admin(
-        SITE_NAME . "\nBukti transfer diunggah untuk pesanan " . $o['kode'] . ' (' . $o['nama'] . ', ' . $o['wa'] . ").\n"
-        . 'Periksa: ' . notif_url('admin.php?tab=pesanan'),
+        tpl_isi('admin_bukti', [
+            'kode'   => (string) $o['kode'],
+            'nama'   => (string) $o['nama'],
+            'wa'     => (string) $o['wa'],
+            'tautan' => notif_url('admin.php?tab=pesanan'),
+        ]),
         'admin-bukti'
     );
 }
@@ -248,9 +269,12 @@ function notif_pemenang(array $u): void
     if (!empty($u['demo'])) {
         return;
     }
-    $pesan = SITE_NAME . "\nSelamat! Kupon No. " . str_pad((string) (int) $u['kupon'], 3, '0', STR_PAD_LEFT)
-        . ' pada undian ' . $u['produk_nama'] . ' memenangkan ' . $u['hadiah'] . ".\n"
-        . 'Pengelola akan menghubungi Anda untuk pengiriman hadiah. Kode pesanan: ' . $u['order_kode'] . "\n"
-        . 'Lihat: ' . notif_url('pemenang.php');
+    $pesan = tpl_isi('pemenang', [
+        'kupon'  => str_pad((string) (int) $u['kupon'], 3, '0', STR_PAD_LEFT),
+        'produk' => (string) $u['produk_nama'],
+        'hadiah' => (string) $u['hadiah'],
+        'kode'   => (string) $u['order_kode'],
+        'tautan' => notif_url('pemenang.php'),
+    ]);
     notif_antri((string) $u['pemenang_wa'], $pesan, 'menang');
 }

@@ -13,8 +13,13 @@ $tab    = (string) ($_GET['tab'] ?? 'ringkasan');
 $aksi   = (string) ($_POST['aksi'] ?? '');
 $lihat  = (string) ($_GET['aksi'] ?? '');
 
-if (!in_array($tab, ['ringkasan', 'produk', 'pesanan', 'member', 'undian', 'pengaturan'], true)) {
+if (!in_array($tab, ['ringkasan', 'produk', 'pesanan', 'member', 'undian', 'wa', 'suipay', 'pengaturan'], true)) {
     $tab = 'ringkasan';
+}
+// Sub-halaman menu SUI PAY: ringkasan / penarikan (withdraw) / pengaturan.
+$sub = (string) ($_GET['sub'] ?? 'ringkasan');
+if (!in_array($sub, ['ringkasan', 'tarik', 'pengaturan'], true)) {
+    $sub = 'ringkasan';
 }
 
 /* ---------------- penjagaan: POST kosong karena post_max_size terlampaui ---------------- */
@@ -327,7 +332,7 @@ if (!$logged) {
         case 'set_suipay':
             if (!csrf_ok()) {
                 flash_set('bad', 'Sesi formulir kedaluwarsa.');
-                redirect('admin.php?tab=pengaturan#suipay');
+                redirect('admin.php?tab=suipay&sub=pengaturan');
             }
             $kv = [
                 'suipay_aktif' => !empty($_POST['suipay_aktif']) ? '1' : '0',
@@ -336,7 +341,7 @@ if (!$logged) {
             ];
             if ($kv['site_url'] !== '' && !preg_match('#^https://[^\s/]+(/[^\s]*)?$#i', $kv['site_url'])) {
                 flash_set('bad', 'Alamat situs harus diawali https:// (contoh: https://bisauntung.tristan.center).');
-                redirect('admin.php?tab=pengaturan#suipay');
+                redirect('admin.php?tab=suipay&sub=pengaturan');
             }
             // Kosong = tidak diubah (rahasia tidak pernah ditampilkan kembali).
             $keyBaru = trim((string) ($_POST['suipay_api_key'] ?? ''));
@@ -349,11 +354,11 @@ if (!$logged) {
             }
             if ($kv['suipay_aktif'] === '1' && $kv['site_url'] === '') {
                 flash_set('bad', 'Isi alamat situs (https://…) sebelum mengaktifkan SUI PAY — dipakai untuk URL webhook.');
-                redirect('admin.php?tab=pengaturan#suipay');
+                redirect('admin.php?tab=suipay&sub=pengaturan');
             }
             if ($kv['suipay_metode'] === '') {
                 flash_set('bad', 'Pilih minimal satu metode pembayaran.');
-                redirect('admin.php?tab=pengaturan#suipay');
+                redirect('admin.php?tab=suipay&sub=pengaturan');
             }
             settings_set($kv);
             log_add('pengaturan', 'Pengaturan SUI PAY diperbarui (' . ($kv['suipay_aktif'] === '1' ? 'aktif' : 'nonaktif') . ')');
@@ -362,26 +367,29 @@ if (!$logged) {
             } else {
                 flash_set('ok', 'Pengaturan SUI PAY disimpan.');
             }
-            redirect('admin.php?tab=pengaturan#suipay');
+            redirect('admin.php?tab=suipay&sub=pengaturan');
 
         case 'suipay_tes':
             if (!csrf_ok()) {
                 flash_set('bad', 'Sesi formulir kedaluwarsa.');
-                redirect('admin.php?tab=pengaturan#suipay');
+                redirect('admin.php?tab=suipay&sub=pengaturan');
             }
             $res = suipay_api('GET', '/balance');
             if (empty($res['ok'])) {
                 flash_set('bad', 'Tes koneksi gagal — ' . $res['error']);
             } else {
                 $d = $res['data'];
-                flash_set('ok', 'Terhubung ke SUI PAY. Saldo tersedia ' . rp((int) ($d['available_balance'] ?? 0)) . ', menunggu settlement ' . rp((int) ($d['pending_balance'] ?? 0)) . '.');
+                settings_set(['suipay_saldo_cache' => '']);
+                flash_set('ok', 'Terhubung ke SUI PAY. Saldo tersedia ' . rp((int) round((float) ($d['available_balance'] ?? 0)))
+                    . ', menunggu settlement ' . rp((int) round((float) ($d['pending_balance'] ?? 0)))
+                    . ', dibekukan ' . rp((int) round((float) ($d['frozen_balance'] ?? 0))) . '.');
             }
-            redirect('admin.php?tab=pengaturan#suipay');
+            redirect('admin.php?tab=suipay&sub=tarik');
 
         case 'set_wa':
             if (!csrf_ok()) {
                 flash_set('bad', 'Sesi formulir kedaluwarsa.');
-                redirect('admin.php?tab=pengaturan#wa');
+                redirect('admin.php?tab=wa');
             }
             $kv = [
                 'otp_aktif'      => !empty($_POST['otp_aktif']) ? '1' : '0',
@@ -398,27 +406,27 @@ if (!$logged) {
             $punyaToken = $tokenBaru !== '' || fonnte_token() !== '';
             if (($kv['otp_aktif'] === '1' || $kv['notif_aktif'] === '1') && !$punyaToken) {
                 flash_set('bad', 'Isi token perangkat Tristan lebih dulu sebelum mengaktifkan OTP atau notifikasi.');
-                redirect('admin.php?tab=pengaturan#wa');
+                redirect('admin.php?tab=wa');
             }
             if ($kv['notif_admin'] === '1' && $kv['notif_admin_wa'] === '') {
                 flash_set('bad', 'Isi nomor WhatsApp pengelola yang menerima notifikasi.');
-                redirect('admin.php?tab=pengaturan#wa');
+                redirect('admin.php?tab=wa');
             }
             settings_set($kv);
             log_add('pengaturan', 'Pengaturan WhatsApp diperbarui (OTP ' . ($kv['otp_aktif'] === '1' ? 'aktif' : 'nonaktif')
                 . ', notifikasi ' . ($kv['notif_aktif'] === '1' ? 'aktif' : 'nonaktif') . ')');
             flash_set('ok', 'Pengaturan WhatsApp disimpan.');
-            redirect('admin.php?tab=pengaturan#wa');
+            redirect('admin.php?tab=wa');
 
         case 'wa_tes':
             if (!csrf_ok()) {
                 flash_set('bad', 'Sesi formulir kedaluwarsa.');
-                redirect('admin.php?tab=pengaturan#wa');
+                redirect('admin.php?tab=wa');
             }
             $nomorTes = wa_normal((string) ($_POST['tes_wa'] ?? ''));
             if ($nomorTes === '') {
                 flash_set('bad', 'Isi nomor WhatsApp tujuan tes.');
-                redirect('admin.php?tab=pengaturan#wa');
+                redirect('admin.php?tab=wa');
             }
             $dev   = fonnte_perangkat();
             $kirim = fonnte_kirim($nomorTes, SITE_NAME . "\nPesan uji gateway WhatsApp.\nBila pesan ini diterima, pengaturan Tristan berhasil.");
@@ -430,17 +438,125 @@ if (!$logged) {
                 flash_set('bad', 'Gagal mengirim: ' . $kirim['error']
                     . (!empty($dev['error']) ? ' · perangkat: ' . $dev['error'] : ''));
             }
-            redirect('admin.php?tab=pengaturan#wa');
+            redirect('admin.php?tab=wa');
 
         case 'notif_proses':
             if (!csrf_ok()) {
                 flash_set('bad', 'Sesi formulir kedaluwarsa.');
-                redirect('admin.php?tab=pengaturan#wa');
+                redirect('admin.php?tab=wa');
             }
             $antre = notif_proses(10);
             flash_set('ok', 'Antrean diproses: ' . (int) $antre['terkirim'] . ' terkirim, '
                 . (int) $antre['tertunda'] . ' tertunda, ' . (int) $antre['gagal'] . ' gagal.');
-            redirect('admin.php?tab=pengaturan#wa');
+            redirect('admin.php?tab=wa');
+
+        case 'wa_cek':
+            if (!csrf_ok()) {
+                flash_set('bad', 'Sesi formulir kedaluwarsa.');
+                redirect('admin.php?tab=wa');
+            }
+            $dev = fonnte_perangkat();
+            if (!empty($dev['ok'])) {
+                flash_set(!empty($dev['terhubung']) ? 'ok' : 'bad',
+                    'Perangkat ' . ($dev['perangkat'] !== '' ? $dev['perangkat'] : '-')
+                    . ' · status ' . (!empty($dev['terhubung']) ? 'terhubung' : 'terputus (perlu pindai QR)')
+                    . (!empty($dev['paket']) ? ' · paket ' . $dev['paket'] : '')
+                    . ($dev['kuota'] !== null ? ' · sisa kuota ' . num((int) $dev['kuota']) : '')
+                    . (!empty($dev['kedaluwarsa']) ? ' · berlaku sampai ' . $dev['kedaluwarsa'] : ''));
+            } else {
+                flash_set('bad', 'Status perangkat tidak terbaca: ' . $dev['error']);
+            }
+            redirect('admin.php?tab=wa');
+
+        case 'set_tpl':
+            if (!csrf_ok()) {
+                flash_set('bad', 'Sesi formulir kedaluwarsa.');
+                redirect('admin.php?tab=wa');
+            }
+            $masuk = (array) ($_POST['tpl'] ?? []);
+            $kv    = [];
+            foreach (array_keys(TPL_BAWAAN) as $kunci) {
+                $teks = trim((string) ($masuk[$kunci] ?? ''));
+                $kv['tpl_' . $kunci] = slen($teks) > 4000 ? substr($teks, 0, 4000) : $teks;
+            }
+            settings_set($kv);
+            log_add('pengaturan', 'Template pesan WhatsApp diperbarui');
+            flash_set('ok', 'Template pesan disimpan. Kolom yang dikosongkan memakai teks bawaan.');
+            redirect('admin.php?tab=wa#tpl');
+
+        case 'reset_tpl':
+            if (!csrf_ok()) {
+                flash_set('bad', 'Sesi formulir kedaluwarsa.');
+                redirect('admin.php?tab=wa');
+            }
+            $kv = [];
+            foreach (array_keys(TPL_BAWAAN) as $kunci) {
+                $kv['tpl_' . $kunci] = '';
+            }
+            settings_set($kv);
+            log_add('pengaturan', 'Template pesan WhatsApp dikembalikan ke teks bawaan');
+            flash_set('ok', 'Semua template dikembalikan ke teks bawaan.');
+            redirect('admin.php?tab=wa#tpl');
+
+        case 'wa_ulang':
+            if (!csrf_ok()) {
+                flash_set('bad', 'Sesi formulir kedaluwarsa.');
+                redirect('admin.php?tab=wa');
+            }
+            $nid = (string) ($_POST['id'] ?? '');
+            if (!preg_match('/^n[0-9a-f]{16}$/', $nid)) {
+                flash_set('bad', 'Pesan tidak ditemukan.');
+                redirect('admin.php?tab=wa');
+            }
+            $ubah = db_run(
+                'UPDATE ' . t('notif') . " SET `status` = 'antri', `percobaan` = 0, `galat` = '' WHERE `id` = ? AND `status` IN ('gagal', 'kirim')",
+                [$nid]
+            )->rowCount();
+            flash_set($ubah > 0 ? 'ok' : 'bad', $ubah > 0 ? 'Pesan dimasukkan kembali ke antrean. Tekan "Kirim antrean sekarang" untuk memproses.' : 'Pesan tidak bisa diulang (mungkin sudah terkirim).');
+            redirect('admin.php?tab=wa');
+
+        case 'tarik_buat':
+            if (!csrf_ok()) {
+                flash_set('bad', 'Sesi formulir kedaluwarsa.');
+                redirect('admin.php?tab=suipay&sub=tarik');
+            }
+            $nominal = (int) preg_replace('/\D+/', '', (string) ($_POST['nominal'] ?? ''));
+            $res = suipay_tarik_buat(
+                (string) ($_POST['bank'] ?? ''),
+                (string) ($_POST['rekening'] ?? ''),
+                (string) ($_POST['nama'] ?? ''),
+                $nominal,
+                (string) ($_POST['telepon'] ?? '')
+            );
+            flash_set(!empty($res['ok']) ? 'ok' : 'bad', !empty($res['ok'])
+                ? 'Penarikan ' . rp($nominal) . ' diajukan ke SUI PAY (ref ' . $res['ref'] . '). Status awal "diproses" — hasil akhir dikabari SUI PAY.'
+                : (string) ($res['error'] ?? 'Penarikan gagal.'));
+            redirect('admin.php?tab=suipay&sub=tarik');
+
+        case 'tarik_cek':
+            if (!csrf_ok()) {
+                flash_set('bad', 'Sesi formulir kedaluwarsa.');
+                redirect('admin.php?tab=suipay&sub=tarik');
+            }
+            $ref = (string) ($_POST['ref'] ?? '');
+            if (!preg_match('/^WD-[0-9]{6}-[0-9A-F]{6}$/', $ref)) {
+                flash_set('bad', 'Penarikan tidak ditemukan.');
+                redirect('admin.php?tab=suipay&sub=tarik');
+            }
+            $res = suipay_tarik_cek($ref);
+            flash_set(!empty($res['ok']) ? 'ok' : 'bad', (string) ($res['pesan'] ?? 'Status diperbarui.'));
+            redirect('admin.php?tab=suipay&sub=tarik');
+
+        case 'saldo_muat':
+            if (!csrf_ok()) {
+                flash_set('bad', 'Sesi formulir kedaluwarsa.');
+                redirect('admin.php?tab=suipay&sub=tarik');
+            }
+            $saldo = suipay_saldo(true);
+            flash_set(!empty($saldo['ok']) ? 'ok' : 'bad', !empty($saldo['ok'])
+                ? 'Saldo dimuat ulang: tersedia ' . rp($saldo['saldo']) . ', menunggu settlement ' . rp($saldo['pending']) . ', dibekukan ' . rp($saldo['beku']) . '.'
+                : 'Saldo tidak dapat dibaca: ' . $saldo['error']);
+            redirect('admin.php?tab=suipay&sub=tarik');
 
         case 'suipay_cek':
             $oid = (string) ($_POST['id'] ?? '');
@@ -524,6 +640,14 @@ function tombol_undi(array $p, int $sah, string $label = 'Undi'): string
 }
 
 $st         = statistik();
+// Jumlah pesan WhatsApp yang belum terkirim, untuk penanda di menu.
+$st['antreWa'] = (int) db_val(
+    'SELECT COUNT(*) FROM ' . t('notif') . " WHERE `status` IN ('antri', 'kirim')"
+);
+// Penarikan SUI PAY yang masih diproses, untuk penanda di menu.
+$st['tarik'] = suipay_tarik_tabel_ada()
+    ? (int) db_val('SELECT COUNT(*) FROM ' . t('withdraw') . " WHERE `status` = 'proses'")
+    : 0;
 $semuaPesan = pesanan_all();
 $semuaUndi  = undian_all();
 $produkAll  = produk_all();
@@ -669,6 +793,8 @@ $menu = [
     ['k' => 'pesanan',    'label' => 'Pesanan',        'icon' => 'cart',     'href' => 'admin.php?tab=pesanan', 'badge' => $st['menunggu']],
     ['k' => 'member',     'label' => 'Member (CRM)',   'icon' => 'user',     'href' => 'admin.php?tab=member', 'badge' => $mStat['followup']],
     ['k' => 'undian',     'label' => 'Undian & pemenang', 'icon' => 'trophy', 'href' => 'admin.php?tab=undian'],
+    ['k' => 'wa',         'label' => 'WhatsApp',       'icon' => 'phone',    'href' => 'admin.php?tab=wa', 'badge' => $st['antreWa'] ?? 0],
+    ['k' => 'suipay',     'label' => 'SUI PAY',        'icon' => 'gem',      'href' => 'admin.php?tab=suipay', 'badge' => $st['tarik'] ?? 0],
     ['k' => 'pengaturan', 'label' => 'Pengaturan',     'icon' => 'settings', 'href' => 'admin.php?tab=pengaturan'],
 ];
 
@@ -678,6 +804,8 @@ $judulTab = [
     'pesanan'    => $pesananDetail ? 'Pesanan ' . $pesananDetail['kode'] : 'Pesanan',
     'member'     => $memberDetail ? 'Member: ' . $memberDetail['nama'] : ($memberForm ? 'Tambah member' : 'Member (CRM)'),
     'undian'     => 'Undian & pemenang',
+    'wa'         => 'WhatsApp',
+    'suipay'     => 'Payment gateway SUI PAY',
     'pengaturan' => 'Pengaturan',
 ][$tab];
 
@@ -1951,6 +2079,468 @@ foreach ($waAsli as $b) {
 <?php endif; ?>
 
 <?php /* ================= PENGATURAN ================= */ ?>
+<?php /* ================= SUI PAY ================= */ ?>
+<?php if ($tab === 'suipay'): ?>
+  <?php
+  $subNav = ['ringkasan' => 'Ringkasan', 'tarik' => 'Penarikan', 'pengaturan' => 'Pengaturan'];
+  $saldo  = suipay_saldo();
+  $tarikR = suipay_tarik_ringkas();
+  $tarikAll = suipay_tarik_all(40);
+  $stTarik = ['proses' => 'Diproses', 'sukses' => 'Sukses', 'gagal' => 'Gagal'];
+  ?>
+  <div class="pill-filter" style="margin-bottom:16px">
+    <?php foreach ($subNav as $k => $label): ?>
+      <a href="admin.php?tab=suipay&amp;sub=<?= e($k) ?>"<?= $sub === $k ? ' class="is-on"' : '' ?>><?= e($label) ?></a>
+    <?php endforeach; ?>
+  </div>
+
+  <?php if ($sub === 'ringkasan'): ?>
+    <div class="kpi-grid">
+      <div class="kpi<?= suipay_aktif() ? '' : ' k-warn' ?>">
+        <span>Status gateway</span>
+        <strong style="font-size:19px"><?= suipay_aktif() ? 'Aktif' : (settings_get('suipay_aktif') === '1' ? 'Belum lengkap' : 'Nonaktif') ?></strong>
+        <small><?= count(suipay_metode_aktif()) ?> metode ditawarkan</small>
+      </div>
+      <div class="kpi">
+        <span>Saldo tersedia</span>
+        <strong><?= $saldo['ok'] ? rp($saldo['saldo']) : '—' ?></strong>
+        <small><?= $saldo['ok'] ? 'siap ditarik' : e($saldo['error'] !== '' ? $saldo['error'] : 'belum dapat dibaca') ?></small>
+      </div>
+      <div class="kpi">
+        <span>Penarikan diproses</span>
+        <strong><?= num($tarikR['proses']) ?></strong>
+        <small><?= num($tarikR['sukses']) ?> sukses · <?= rp($tarikR['nominal_sukses']) ?></small>
+      </div>
+    </div>
+
+    <div class="adm-card">
+      <h2>Payment gateway SUI PAY</h2>
+      <p class="sub">Pembeli membayar lewat QRIS, Virtual Account, atau e-wallet. Pesanan otomatis berstatus “Pembayaran sah” begitu dana diterima — tanpa unggah bukti. Transfer manual tetap tersedia.</p>
+      <p class="small" style="margin:0 0 12px">URL webhook aktif: <code style="word-break:break-all"><?= e(suipay_callback_url()) ?></code></p>
+      <div class="adm-actions" style="gap:10px;flex-wrap:wrap">
+        <form method="post" action="admin.php?tab=suipay&amp;sub=ringkasan">
+          <?= csrf_field() ?>
+          <input type="hidden" name="aksi" value="saldo_muat">
+          <button class="btn btn-ghost btn-sm" type="submit"<?= suipay_aktif() ? '' : ' disabled' ?>><?= icon('refresh', 14) ?> Muat ulang saldo</button>
+        </form>
+        <a class="btn btn-line btn-sm" href="admin.php?tab=suipay&amp;sub=tarik"><?= icon('arrow', 14) ?> Halaman penarikan</a>
+        <a class="btn btn-line btn-sm" href="admin.php?tab=suipay&amp;sub=pengaturan"><?= icon('settings', 14) ?> Pengaturan gateway</a>
+      </div>
+    </div>
+
+  <?php elseif ($sub === 'tarik'): ?>
+    <div class="kpi-grid">
+      <div class="kpi<?= $saldo['ok'] ? ' k-gold' : ' k-warn' ?>">
+        <span>Saldo tersedia</span>
+        <strong><?= $saldo['ok'] ? rp($saldo['saldo']) : '—' ?></strong>
+        <small><?= $saldo['ok'] ? 'bisa ditarik sekarang' : e($saldo['error'] !== '' ? $saldo['error'] : 'belum dapat dibaca') ?></small>
+      </div>
+      <div class="kpi">
+        <span>Menunggu settlement</span>
+        <strong><?= $saldo['ok'] ? rp($saldo['pending']) : '—' ?></strong>
+        <small>belum bisa ditarik</small>
+      </div>
+      <div class="kpi">
+        <span>Dibekukan</span>
+        <strong><?= $saldo['ok'] ? rp($saldo['beku']) : '—' ?></strong>
+        <small>penarikan sedang diproses</small>
+      </div>
+      <div class="kpi">
+        <span>Mode settlement</span>
+        <strong style="font-size:19px"><?= $saldo['settlement'] !== '' ? e(strtoupper($saldo['settlement'])) : '—' ?></strong>
+        <small><?= $saldo['berikut'] !== '' ? 'berikutnya ' . e(tanggal_singkat($saldo['berikut'])) : 'mengikuti akun SUI PAY' ?></small>
+      </div>
+    </div>
+
+    <div class="adm-card">
+      <h2>Ajukan penarikan</h2>
+      <p class="sub">Dana dikirim langsung dari saldo SUI PAY ke rekening bank atau e-wallet tujuan. Nominal plus biaya langsung dibekukan saat permintaan dibuat; status akhir dikirim SUI PAY lewat webhook.</p>
+      <?php if (!suipay_aktif()): ?>
+        <p class="note is-warn"><?= icon('info', 16) ?><span>SUI PAY belum aktif atau kredensial belum lengkap. Lengkapi di sub-menu <a href="admin.php?tab=suipay&amp;sub=pengaturan">Pengaturan</a>.</span></p>
+      <?php endif; ?>
+      <form method="post" action="admin.php?tab=suipay&amp;sub=tarik" class="adm-form" onsubmit="return confirm('Kirim permintaan penarikan ini ke SUI PAY? Dana langsung dipotong dari saldo.')">
+        <?= csrf_field() ?>
+        <input type="hidden" name="aksi" value="tarik_buat">
+        <div class="form-grid">
+          <div class="field">
+            <label for="tarik_bank">Bank / e-wallet tujuan</label>
+            <select class="select" id="tarik_bank" name="bank" required>
+              <?php foreach (SUIPAY_BANK_PAYOUT as $kode => $label): ?>
+                <option value="<?= e($kode) ?>"><?= e($label) ?></option>
+              <?php endforeach; ?>
+            </select>
+          </div>
+          <div class="field">
+            <label for="tarik_nominal">Nominal (Rp)</label>
+            <input class="input" id="tarik_nominal" name="nominal" type="text" inputmode="numeric" required placeholder="<?= e(number_format(SUIPAY_PAYOUT_MIN, 0, ',', '.')) ?>" value="">
+            <span class="hint">Minimal <?= rp(SUIPAY_PAYOUT_MIN) ?>. Maksimal sesuai saldo tersedia.</span>
+          </div>
+          <div class="field">
+            <label for="tarik_rekening">Nomor rekening / ID e-wallet</label>
+            <input class="input" id="tarik_rekening" name="rekening" type="text" inputmode="numeric" required autocomplete="off" placeholder="1234567890">
+          </div>
+          <div class="field">
+            <label for="tarik_nama">Nama pemilik rekening</label>
+            <input class="input" id="tarik_nama" name="nama" type="text" required autocomplete="off" placeholder="Sesuai buku tabungan">
+          </div>
+          <div class="field">
+            <label for="tarik_telepon">Nomor HP penerima (opsional)</label>
+            <input class="input" id="tarik_telepon" name="telepon" type="text" inputmode="numeric" autocomplete="off" placeholder="08xxxxxxxxxx">
+            <span class="hint">Disarankan untuk e-wallet (GoPay, OVO, DANA, ShopeePay, LinkAja).</span>
+          </div>
+        </div>
+        <p class="adm-note">Biaya penarikan ditentukan SUI PAY dan dipotong dari saldo — nominal yang diterima bisa sedikit lebih kecil. Pastikan nama pemilik rekening benar; dana yang sudah terkirim tidak bisa dibatalkan dari panel ini.</p>
+        <div class="adm-actions">
+          <button class="btn btn-gold" type="submit"<?= (suipay_aktif() && $saldo['ok'] && $saldo['saldo'] >= SUIPAY_PAYOUT_MIN) ? '' : ' disabled' ?>><?= icon('upload', 15) ?> Kirim permintaan penarikan</button>
+        </div>
+      </form>
+    </div>
+  <?php endif; ?>
+
+  <?php if ($sub === 'tarik'): ?>
+    <div class="adm-card">
+      <h2>Riwayat penarikan</h2>
+      <p class="sub">Empat puluh permintaan terakhir. Status akhir datang dari SUI PAY; tombol “Cek status” dipakai bila kabar webhook terlewat.</p>
+      <?php if ($tarikAll): ?>
+        <div class="tbl-wrap">
+          <table class="tbl">
+            <thead><tr><th>Waktu</th><th>Ref</th><th>Tujuan</th><th class="num">Nominal</th><th class="num">Biaya</th><th>Status</th><th></th></tr></thead>
+            <tbody>
+              <?php foreach ($tarikAll as $w): ?>
+                <?php
+                $stW    = (string) $w['status'];
+                $kelasW = $stW === 'sukses' ? 'badge b-dibayar' : ($stW === 'gagal' ? 'badge b-ditolak' : 'badge b-menunggu');
+                ?>
+                <tr>
+                  <td class="nowrap"><span class="small"><?= e(tanggal_singkat((string) $w['dibuat'])) ?></span></td>
+                  <td class="nowrap"><span class="small"><?= e((string) $w['ref']) ?></span></td>
+                  <td><span class="small"><?= e((SUIPAY_BANK_PAYOUT[$w['bank']] ?? (string) $w['bank']) . ' · ' . $w['rekening'] . ' · ' . $w['nama']) ?></span></td>
+                  <td class="num"><?= rp((int) $w['nominal']) ?></td>
+                  <td class="num"><?= (int) $w['fee'] > 0 ? rp((int) $w['fee']) : '—' ?></td>
+                  <td class="nowrap"><span class="<?= e($kelasW) ?>"><?= e($stTarik[$stW] ?? $stW) ?></span></td>
+                  <td class="nowrap">
+                    <?php if ($stW !== 'sukses'): ?>
+                      <form method="post" action="admin.php?tab=suipay&amp;sub=tarik">
+                        <?= csrf_field() ?>
+                        <input type="hidden" name="aksi" value="tarik_cek">
+                        <input type="hidden" name="ref" value="<?= e((string) $w['ref']) ?>">
+                        <button class="btn btn-line btn-sm" type="submit">Cek status</button>
+                      </form>
+                    <?php endif; ?>
+                  </td>
+                </tr>
+              <?php endforeach; ?>
+            </tbody>
+          </table>
+        </div>
+      <?php else: ?>
+        <p class="muted small">Belum ada penarikan.</p>
+      <?php endif; ?>
+    </div>
+  <?php endif; ?>
+
+  <?php if ($sub === 'pengaturan'): ?>
+    <div class="adm-card" id="suipay">
+      <h2>Pengaturan SUI PAY</h2>
+      <p class="sub">Kredensial merchant, alamat situs untuk webhook, dan metode pembayaran yang ditawarkan ke pembeli.</p>
+      <p class="small" style="margin:0 0 12px">Status:
+        <?php if (suipay_aktif()): ?><span class="badge b-dibayar">Aktif</span>
+        <?php elseif (settings_get('suipay_aktif') === '1'): ?><span class="badge b-menunggu">Belum lengkap</span>
+        <?php else: ?><span class="badge">Nonaktif</span><?php endif; ?>
+      </p>
+      <form method="post" action="admin.php?tab=suipay&amp;sub=pengaturan" class="adm-form">
+        <?= csrf_field() ?>
+        <input type="hidden" name="aksi" value="set_suipay">
+        <div class="form-grid">
+          <div class="field col-2">
+            <label><input type="checkbox" name="suipay_aktif" value="1"<?= settings_get('suipay_aktif') === '1' ? ' checked' : '' ?>> Aktifkan pembayaran otomatis SUI PAY</label>
+          </div>
+          <div class="field col-2">
+            <label for="suipay_api_key">API key</label>
+            <input class="input" id="suipay_api_key" name="suipay_api_key" type="password" autocomplete="off" placeholder="<?= suipay_api_key() !== '' ? 'Tersimpan (…' . e(substr(suipay_api_key(), -4)) . ') — kosongkan bila tidak diganti' : 'sui-api-key_…' ?>">
+            <span class="hint">Buat di suipay.space/dashboard/api-keys. Hanya disimpan di server, tidak ditampilkan lagi.</span>
+          </div>
+          <div class="field col-2">
+            <label for="suipay_webhook_secret">Webhook Signing Secret</label>
+            <input class="input" id="suipay_webhook_secret" name="suipay_webhook_secret" type="password" autocomplete="off" placeholder="<?= suipay_webhook_secret() !== '' ? 'Tersimpan — kosongkan bila tidak diganti' : 'sui-webhook-key_…' ?>">
+            <span class="hint">Dipakai untuk memastikan notifikasi pembayaran dan penarikan benar-benar dari SUI PAY.</span>
+          </div>
+          <div class="field col-2">
+            <label for="site_url">Alamat situs (https)</label>
+            <input class="input" id="site_url" name="site_url" type="url" value="<?= e(settings_get('site_url')) ?>" placeholder="<?= e(situs_url()) ?>">
+            <span class="hint">Dipakai untuk URL callback &amp; kembali. Kosongkan untuk memakai alamat yang sedang dibuka.</span>
+          </div>
+          <div class="field col-2">
+            <label>URL webhook (dikirim otomatis di setiap tagihan &amp; penarikan)</label>
+            <input class="input" type="text" readonly value="<?= e(suipay_callback_url()) ?>" onclick="this.select()">
+          </div>
+          <div class="field col-2">
+            <label>Metode yang ditawarkan</label>
+            <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:6px 14px">
+              <?php $mAktif = suipay_metode_aktif(); ?>
+              <?php foreach (SUIPAY_METODE as $k => $m): ?>
+                <label class="small"><input type="checkbox" name="suipay_metode[]" value="<?= e($k) ?>"<?= in_array($k, $mAktif, true) ? ' checked' : '' ?>> <?= e($m[2]) ?></label>
+              <?php endforeach; ?>
+            </div>
+            <span class="hint">Pembayaran otomatis hanya muncul untuk tagihan minimal <?= rp(SUIPAY_MIN) ?>.</span>
+          </div>
+        </div>
+        <div class="adm-actions">
+          <button class="btn btn-gold" type="submit"><?= icon('check', 15) ?> Simpan SUI PAY</button>
+        </div>
+      </form>
+      <form method="post" action="admin.php?tab=suipay&amp;sub=pengaturan" style="margin-top:10px">
+        <?= csrf_field() ?>
+        <input type="hidden" name="aksi" value="suipay_tes">
+        <button class="btn btn-ghost btn-sm" type="submit"<?= suipay_api_key() !== '' ? '' : ' disabled' ?>><?= icon('refresh', 14) ?> Tes koneksi (cek saldo)</button>
+      </form>
+    </div>
+  <?php endif; ?>
+<?php endif; /* tab suipay */ ?>
+
+<?php /* ================= WHATSAPP ================= */ ?>
+<?php if ($tab === 'wa'): ?>
+  <?php
+  $otpStat  = otp_ringkas();
+  $waAntri  = (int) db_val('SELECT COUNT(*) FROM ' . t('notif') . " WHERE `status` = 'antri'");
+  $waGagal  = (int) db_val('SELECT COUNT(*) FROM ' . t('notif') . " WHERE `status` = 'gagal'");
+  $waTerkirim = (int) db_val(
+      'SELECT COUNT(*) FROM ' . t('notif') . " WHERE `status` = 'terkirim' AND `dikirim` >= ?",
+      [date('Y-m-d H:i:s', time() - 86400)]
+  );
+  $lgLabel = ['antri' => 'Menunggu', 'kirim' => 'Sedang dikirim', 'terkirim' => 'Terkirim', 'gagal' => 'Gagal'];
+
+  $lgStatus = (string) ($_GET['status'] ?? '');
+  $lgQ      = trim((string) ($_GET['q'] ?? ''));
+  $lgPg     = max(1, (int) ($_GET['page'] ?? 1));
+  $lgPer    = 20;
+  $lgSyarat = [];
+  $lgNilai  = [];
+  if (isset($lgLabel[$lgStatus])) {
+      $lgSyarat[] = '`status` = ?';
+      $lgNilai[]  = $lgStatus;
+  }
+  if ($lgQ !== '') {
+      $lgSyarat[] = '(`wa` LIKE ? OR `pesan` LIKE ? OR `perkara` LIKE ?)';
+      $cari       = '%' . $lgQ . '%';
+      $lgNilai[]  = $cari;
+      $lgNilai[]  = $cari;
+      $lgNilai[]  = $cari;
+  }
+  $lgWhere  = $lgSyarat ? ' WHERE ' . implode(' AND ', $lgSyarat) : '';
+  $totalLg  = (int) db_val('SELECT COUNT(*) FROM ' . t('notif') . $lgWhere, $lgNilai);
+  $rowsLg   = db_all(
+      'SELECT * FROM ' . t('notif') . $lgWhere . ' ORDER BY `dibuat` DESC LIMIT ' . $lgPer . ' OFFSET ' . (($lgPg - 1) * $lgPer),
+      $lgNilai
+  );
+  $rowsOtp  = db_all('SELECT * FROM ' . t('otp') . ' ORDER BY `dibuat` DESC LIMIT 15');
+  ?>
+  <div class="kpi-grid">
+    <div class="kpi<?= fonnte_siap() ? '' : ' k-warn' ?>">
+      <span>Token gateway</span>
+      <strong style="font-size:19px"><?= fonnte_siap() ? 'Terisi' : 'Belum diisi' ?></strong>
+      <small><?= notif_aktif() ? 'Notifikasi aktif' : 'Notifikasi nonaktif' ?></small>
+    </div>
+    <div class="kpi<?= $waAntri > 0 ? ' k-warn' : '' ?>">
+      <span>Menunggu antrean</span>
+      <strong><?= num($waAntri) ?></strong>
+      <small>pesan</small>
+    </div>
+    <div class="kpi">
+      <span>Terkirim 24 jam</span>
+      <strong><?= num($waTerkirim) ?></strong>
+      <small><?= num($waGagal) ?> gagal total</small>
+    </div>
+    <div class="kpi">
+      <span>OTP 24 jam</span>
+      <strong><?= num($otpStat['kirim']) ?></strong>
+      <small><?= num($otpStat['sukses']) ?> terverifikasi</small>
+    </div>
+  </div>
+
+  <div class="adm-card">
+    <h2>Status gateway</h2>
+    <p class="sub">Periksa perangkat WhatsApp yang terhubung ke akun Tristan. Bila statusnya terputus, pesan OTP dan notifikasi tidak akan terkirim.</p>
+    <div class="adm-actions" style="gap:10px;flex-wrap:wrap">
+      <form method="post" action="admin.php?tab=wa">
+        <?= csrf_field() ?>
+        <input type="hidden" name="aksi" value="wa_cek">
+        <button class="btn btn-line btn-sm" type="submit"<?= fonnte_siap() ? '' : ' disabled' ?>><?= icon('refresh', 14) ?> Cek status perangkat</button>
+      </form>
+      <form method="post" action="admin.php?tab=wa">
+        <?= csrf_field() ?>
+        <input type="hidden" name="aksi" value="notif_proses">
+        <button class="btn btn-ghost btn-sm" type="submit"<?= notif_aktif() ? '' : ' disabled' ?>><?= icon('arrow', 14) ?> Kirim antrean sekarang</button>
+      </form>
+      <form method="post" action="admin.php?tab=wa" style="display:flex;gap:8px;align-items:flex-end">
+        <?= csrf_field() ?>
+        <input type="hidden" name="aksi" value="wa_tes">
+        <input class="input" name="tes_wa" type="text" value="<?= e(site_wa()) ?>" placeholder="08xxxxxxxxxx" inputmode="numeric" aria-label="Nomor uji" style="max-width:180px">
+        <button class="btn btn-ghost btn-sm" type="submit"<?= fonnte_siap() ? '' : ' disabled' ?>><?= icon('phone', 14) ?> Kirim pesan uji</button>
+      </form>
+    </div>
+  </div>
+
+  <div class="adm-card">
+    <h2>Pengaturan gateway</h2>
+    <p class="sub">Token perangkat dan sakelar fitur. Pesan dikirim lewat perangkat WhatsApp yang terhubung ke akun Tristan.</p>
+    <form method="post" action="admin.php?tab=wa" class="adm-form">
+      <?= csrf_field() ?>
+      <input type="hidden" name="aksi" value="set_wa">
+      <div class="form-grid">
+        <div class="field col-2">
+          <label for="fonnte_token">Token perangkat Tristan</label>
+          <input class="input" id="fonnte_token" name="fonnte_token" type="password" autocomplete="off" placeholder="<?= fonnte_token() !== '' ? 'Tersimpan (…' . e(substr(fonnte_token(), -4)) . ') — kosongkan bila tidak diganti' : 'Tempel token perangkat Tristan di sini' ?>">
+          <span class="hint">Ambil dari panel perangkat WhatsApp Tristan → menu Device → token. Hanya disimpan di server dan tidak ditampilkan kembali.</span>
+        </div>
+        <div class="field col-2">
+          <label><input type="checkbox" name="otp_aktif" value="1"<?= settings_get('otp_aktif') === '1' ? ' checked' : '' ?>> Aktifkan verifikasi OTP WhatsApp</label>
+        </div>
+        <div class="field">
+          <label class="small"><input type="checkbox" name="otp_pesan" value="1"<?= settings_get('otp_pesan', '1') === '1' ? ' checked' : '' ?>> Minta OTP saat checkout</label>
+        </div>
+        <div class="field">
+          <label class="small"><input type="checkbox" name="otp_lacak" value="1"<?= settings_get('otp_lacak', '1') === '1' ? ' checked' : '' ?>> Minta OTP saat lacak pesanan</label>
+        </div>
+        <div class="field col-2">
+          <label><input type="checkbox" name="notif_aktif" value="1"<?= settings_get('notif_aktif') === '1' ? ' checked' : '' ?>> Kirim notifikasi transaksi ke pembeli</label>
+          <span class="hint">Pesanan dibuat, pembayaran diverifikasi, dikirim (dengan resi), selesai, ditolak, dibatalkan otomatis, dan pemenang undian.</span>
+        </div>
+        <div class="field">
+          <label><input type="checkbox" name="notif_admin" value="1"<?= settings_get('notif_admin') === '1' ? ' checked' : '' ?>> Kabari pengelola saat bukti transfer diunggah</label>
+        </div>
+        <div class="field">
+          <label for="notif_admin_wa">Nomor WhatsApp pengelola</label>
+          <input class="input" id="notif_admin_wa" name="notif_admin_wa" type="text" value="<?= e(settings_get('notif_admin_wa')) ?>" placeholder="08xxxxxxxxxx" inputmode="numeric">
+        </div>
+      </div>
+      <div class="adm-actions">
+        <button class="btn btn-gold" type="submit"><?= icon('check', 15) ?> Simpan pengaturan WhatsApp</button>
+      </div>
+    </form>
+  </div>
+
+  <div class="adm-card" id="tpl">
+    <h2>Template pesan</h2>
+    <p class="sub">Ubah kalimat pesan WhatsApp. Penanda seperti <code>{kode}</code> diganti nilai sebenarnya saat pesan dikirim — jangan mengubah ejaannya. Kolom yang dikosongkan otomatis memakai teks bawaan.</p>
+    <form method="post" action="admin.php?tab=wa" class="adm-form">
+      <?= csrf_field() ?>
+      <input type="hidden" name="aksi" value="set_tpl">
+      <div class="form-grid">
+        <?php foreach (TPL_INFO as $kunci => $info): ?>
+          <div class="field col-2">
+            <label for="tpl_<?= e($kunci) ?>"><?= e($info['label']) ?></label>
+            <span class="hint" style="margin-bottom:6px"><?= e($info['ket']) ?></span>
+            <textarea class="textarea" id="tpl_<?= e($kunci) ?>" name="tpl[<?= e($kunci) ?>]" rows="6" spellcheck="false"><?= e(tpl_teks((string) $kunci)) ?></textarea>
+            <span class="hint">Penanda tersedia: <?php foreach ($info['pakai'] as $p): ?><code>{<?= e($p) ?>}</code> <?php endforeach; ?>· <code>{situs}</code></span>
+          </div>
+        <?php endforeach; ?>
+      </div>
+      <div class="adm-actions">
+        <button class="btn btn-gold" type="submit"><?= icon('check', 15) ?> Simpan template</button>
+      </div>
+    </form>
+    <form method="post" action="admin.php?tab=wa" onsubmit="return confirm('Kembalikan semua template ke teks bawaan?')" style="margin-top:10px">
+      <?= csrf_field() ?>
+      <input type="hidden" name="aksi" value="reset_tpl">
+      <button class="btn btn-ghost btn-sm" type="submit"><?= icon('refresh', 14) ?> Kembalikan teks bawaan</button>
+    </form>
+  </div>
+
+  <div class="adm-card">
+    <h2>Log pengiriman notifikasi</h2>
+    <p class="sub">Riwayat pesan transaksi yang masuk antrean, termasuk yang gagal beserta alasannya.</p>
+    <form class="filter-bar" method="get" action="admin.php" style="background:rgba(255,255,255,.02)">
+      <input type="hidden" name="tab" value="wa">
+      <div class="input-group">
+        <input class="input" type="search" name="q" value="<?= e($lgQ) ?>" placeholder="Cari nomor / isi pesan / jenis">
+        <button class="btn btn-gold btn-sm" type="submit"><?= icon('search', 15) ?> Cari</button>
+      </div>
+      <select class="select" name="status" data-autosubmit>
+        <option value="">Semua status</option>
+        <?php foreach ($lgLabel as $k => $label): ?>
+          <option value="<?= e($k) ?>"<?= $lgStatus === $k ? ' selected' : '' ?>><?= e($label) ?></option>
+        <?php endforeach; ?>
+      </select>
+      <span class="filter-count"><?= num($totalLg) ?> pesan</span>
+    </form>
+
+    <?php if ($rowsLg): ?>
+      <div class="tbl-wrap">
+        <table class="tbl">
+          <thead><tr><th>Waktu</th><th>Nomor</th><th>Jenis</th><th>Pesan</th><th>Status</th><th>Percobaan</th><th></th></tr></thead>
+          <tbody>
+            <?php foreach ($rowsLg as $r): ?>
+              <?php
+              $stt    = (string) $r['status'];
+              $kelas  = $stt === 'terkirim' ? 'badge b-dibayar' : ($stt === 'gagal' ? 'badge b-ditolak' : 'badge');
+              $waktu  = (string) ($r['dikirim'] !== '' && $r['dikirim'] !== null ? $r['dikirim'] : $r['dibuat']);
+              ?>
+              <tr>
+                <td class="nowrap"><span class="small"><?= e(tanggal_singkat($waktu)) ?></span></td>
+                <td class="nowrap"><?= e((string) $r['wa']) ?></td>
+                <td class="nowrap"><span class="small"><?= e((string) $r['perkara']) ?></span></td>
+                <td><span class="small" title="<?= e((string) $r['pesan']) ?>"><?= e(cut(preg_replace('/\s+/', ' ', (string) $r['pesan']) ?? '', 70)) ?></span>
+                  <?php if ((string) $r['galat'] !== ''): ?><br><span class="small" style="color:#ff9b8a"><?= e(cut((string) $r['galat'], 70)) ?></span><?php endif; ?>
+                </td>
+                <td class="nowrap"><span class="<?= e($kelas) ?>"><?= e($lgLabel[$stt] ?? $stt) ?></span></td>
+                <td class="num"><?= (int) $r['percobaan'] ?></td>
+                <td class="nowrap">
+                  <?php if ($stt === 'gagal'): ?>
+                    <form method="post" action="admin.php?tab=wa">
+                      <?= csrf_field() ?>
+                      <input type="hidden" name="aksi" value="wa_ulang">
+                      <input type="hidden" name="id" value="<?= e((string) $r['id']) ?>">
+                      <button class="btn btn-line btn-sm" type="submit">Kirim ulang</button>
+                    </form>
+                  <?php endif; ?>
+                </td>
+              </tr>
+            <?php endforeach; ?>
+          </tbody>
+        </table>
+      </div>
+      <?= paginasi($lgPg, $totalLg, $lgPer, ['tab' => 'wa', 'status' => $lgStatus, 'q' => $lgQ], 'admin.php') ?>
+    <?php else: ?>
+      <p class="muted small">Belum ada pesan pada filter ini.</p>
+    <?php endif; ?>
+  </div>
+
+  <div class="adm-card">
+    <h2>Log OTP</h2>
+    <p class="sub">15 kode terakhir beserta statusnya. Kode disimpan sebagai hash, jadi isi kode tidak bisa dilihat lagi.</p>
+    <?php if ($rowsOtp): ?>
+      <div class="tbl-wrap">
+        <table class="tbl">
+          <thead><tr><th>Waktu</th><th>Nomor</th><th>Untuk</th><th>Percobaan</th><th>Status</th></tr></thead>
+          <tbody>
+            <?php foreach ($rowsOtp as $r): ?>
+              <?php
+              if ($r['dipakai'] !== null && $r['dipakai'] !== '') {
+                  $stOtp = 'Terpakai';
+              } elseif ((string) $r['kedaluwarsa'] < date('Y-m-d H:i:s')) {
+                  $stOtp = 'Kedaluwarsa';
+              } else {
+                  $stOtp = 'Menunggu';
+              }
+              ?>
+              <tr>
+                <td class="nowrap"><span class="small"><?= e(tanggal_singkat((string) $r['dibuat'])) ?></span></td>
+                <td class="nowrap"><?= e((string) $r['wa']) ?></td>
+                <td><span class="small"><?= e($r['perkara'] === 'lacak' ? 'Lacak pesanan' : 'Checkout') ?></span></td>
+                <td class="num"><?= (int) $r['percobaan'] ?></td>
+                <td><span class="badge"><?= e($stOtp) ?></span></td>
+              </tr>
+            <?php endforeach; ?>
+          </tbody>
+        </table>
+      </div>
+    <?php else: ?>
+      <p class="muted small">Belum ada kode OTP yang diminta.</p>
+    <?php endif; ?>
+  </div>
+<?php endif; ?>
+
 <?php if ($tab === 'pengaturan'): ?>
   <div class="adm-grid-2">
     <div>
@@ -2037,128 +2627,6 @@ foreach ($waAsli as $b) {
         <p class="sub">Undian terjadwal juga diproses saat ada pengunjung. Agar tepat waktu walau situs sepi, tambahkan tugas di aaPanel → Cron (tipe Shell Script, tiap 1 menit):</p>
         <pre class="small" style="white-space:pre-wrap;word-break:break-all;margin:0 0 8px"><code>/www/server/php/<?= PHP_MAJOR_VERSION . PHP_MINOR_VERSION ?>/bin/php <?= e(__DIR__) ?>/cron.php</code></pre>
         <p class="sub" style="margin:0">Atau lewat URL (rahasiakan token): <code style="word-break:break-all"><?= e(situs_url() !== '' ? rtrim(situs_url(), '/') : '') ?>/cron.php?token=<?= e(cron_token()) ?></code></p>
-      </div>
-
-      <div class="adm-card" id="suipay">
-        <h2>Payment gateway SUI PAY</h2>
-        <p class="sub">Pembeli bisa membayar lewat QRIS, Virtual Account, atau e-wallet. Pesanan otomatis berstatus “Pembayaran sah” begitu dana diterima — tanpa unggah bukti. Transfer manual tetap tersedia.</p>
-        <p class="small" style="margin:0 0 12px">Status:
-          <?php if (suipay_aktif()): ?><span class="badge b-dibayar">Aktif</span>
-          <?php elseif (settings_get('suipay_aktif') === '1'): ?><span class="badge b-menunggu">Belum lengkap</span>
-          <?php else: ?><span class="badge">Nonaktif</span><?php endif; ?>
-        </p>
-        <form method="post" action="admin.php?tab=pengaturan" class="adm-form">
-          <?= csrf_field() ?>
-          <input type="hidden" name="aksi" value="set_suipay">
-          <div class="form-grid">
-            <div class="field col-2">
-              <label><input type="checkbox" name="suipay_aktif" value="1"<?= settings_get('suipay_aktif') === '1' ? ' checked' : '' ?>> Aktifkan pembayaran otomatis SUI PAY</label>
-            </div>
-            <div class="field col-2">
-              <label for="suipay_api_key">API key</label>
-              <input class="input" id="suipay_api_key" name="suipay_api_key" type="password" autocomplete="off" placeholder="<?= suipay_api_key() !== '' ? 'Tersimpan (…' . e(substr(suipay_api_key(), -4)) . ') — kosongkan bila tidak diganti' : 'sui-api-key_…' ?>">
-              <span class="hint">Buat di suipay.space/dashboard/api-keys. Hanya disimpan di server, tidak ditampilkan lagi.</span>
-            </div>
-            <div class="field col-2">
-              <label for="suipay_webhook_secret">Webhook Signing Secret</label>
-              <input class="input" id="suipay_webhook_secret" name="suipay_webhook_secret" type="password" autocomplete="off" placeholder="<?= suipay_webhook_secret() !== '' ? 'Tersimpan — kosongkan bila tidak diganti' : 'sui-webhook-key_…' ?>">
-              <span class="hint">Dipakai untuk memastikan notifikasi pembayaran benar-benar dari SUI PAY.</span>
-            </div>
-            <div class="field col-2">
-              <label for="site_url">Alamat situs (https)</label>
-              <input class="input" id="site_url" name="site_url" type="url" value="<?= e(settings_get('site_url')) ?>" placeholder="<?= e(situs_url()) ?>">
-              <span class="hint">Dipakai untuk URL callback &amp; kembali. Kosongkan untuk memakai alamat yang sedang dibuka.</span>
-            </div>
-            <div class="field col-2">
-              <label>URL webhook (dikirim otomatis di setiap tagihan)</label>
-              <input class="input" type="text" readonly value="<?= e(suipay_callback_url()) ?>" onclick="this.select()">
-            </div>
-            <div class="field col-2">
-              <label>Metode yang ditawarkan</label>
-              <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:6px 14px">
-                <?php $mAktif = suipay_metode_aktif(); ?>
-                <?php foreach (SUIPAY_METODE as $k => $m): ?>
-                  <label class="small"><input type="checkbox" name="suipay_metode[]" value="<?= e($k) ?>"<?= in_array($k, $mAktif, true) ? ' checked' : '' ?>> <?= e($m[2]) ?></label>
-                <?php endforeach; ?>
-              </div>
-              <span class="hint">Pembayaran otomatis hanya muncul untuk tagihan minimal <?= rp(SUIPAY_MIN) ?>.</span>
-            </div>
-          </div>
-          <div class="adm-actions">
-            <button class="btn btn-gold" type="submit"><?= icon('check', 15) ?> Simpan SUI PAY</button>
-          </div>
-        </form>
-        <form method="post" action="admin.php?tab=pengaturan" style="margin-top:10px">
-          <?= csrf_field() ?>
-          <input type="hidden" name="aksi" value="suipay_tes">
-          <button class="btn btn-ghost btn-sm" type="submit"<?= suipay_api_key() !== '' ? '' : ' disabled' ?>><?= icon('refresh', 14) ?> Tes koneksi (cek saldo)</button>
-        </form>
-      </div>
-
-      <div class="adm-card" id="wa">
-        <h2>WhatsApp gateway (Tristan)</h2>
-        <p class="sub">Kode OTP untuk memverifikasi nomor pembeli, serta notifikasi otomatis saat pesanan dibuat, dibayar, dikirim, ditolak, atau saat ada pemenang undian. Pesan dikirim lewat perangkat WhatsApp yang terhubung ke akun Tristan.</p>
-        <?php $otpStat = otp_ringkas(); ?>
-        <p class="small" style="margin:0 0 12px">
-          Token perangkat:
-          <?php if (fonnte_siap()): ?><span class="badge b-dibayar">Terisi</span>
-          <?php else: ?><span class="badge">Belum diisi</span><?php endif; ?>
-          · OTP 24 jam: <strong class="strong"><?= num($otpStat['kirim']) ?></strong> kode dikirim,
-          <strong class="strong"><?= num($otpStat['sukses']) ?></strong> terverifikasi.
-        </p>
-        <form method="post" action="admin.php?tab=pengaturan" class="adm-form">
-          <?= csrf_field() ?>
-          <input type="hidden" name="aksi" value="set_wa">
-          <div class="form-grid">
-            <div class="field col-2">
-              <label for="fonnte_token">Token perangkat Tristan</label>
-              <input class="input" id="fonnte_token" name="fonnte_token" type="password" autocomplete="off" placeholder="<?= fonnte_token() !== '' ? 'Tersimpan (…' . e(substr(fonnte_token(), -4)) . ') — kosongkan bila tidak diganti' : 'Tempel token perangkat Tristan di sini' ?>">
-              <span class="hint">Ambil dari panel perangkat WhatsApp Tristan → menu Device → token. Hanya disimpan di server dan tidak ditampilkan kembali.</span>
-            </div>
-            <div class="field col-2">
-              <label><input type="checkbox" name="otp_aktif" value="1"<?= settings_get('otp_aktif') === '1' ? ' checked' : '' ?>> Aktifkan verifikasi OTP WhatsApp</label>
-            </div>
-            <div class="field">
-              <label class="small"><input type="checkbox" name="otp_pesan" value="1"<?= settings_get('otp_pesan', '1') === '1' ? ' checked' : '' ?>> Minta OTP saat checkout</label>
-            </div>
-            <div class="field">
-              <label class="small"><input type="checkbox" name="otp_lacak" value="1"<?= settings_get('otp_lacak', '1') === '1' ? ' checked' : '' ?>> Minta OTP saat lacak pesanan</label>
-            </div>
-            <div class="field col-2">
-              <label><input type="checkbox" name="notif_aktif" value="1"<?= settings_get('notif_aktif') === '1' ? ' checked' : '' ?>> Kirim notifikasi transaksi ke pembeli</label>
-              <span class="hint">Pesanan dibuat, pembayaran diverifikasi, dikirim (dengan resi), selesai, ditolak, dibatalkan otomatis, dan pemenang undian.</span>
-            </div>
-            <div class="field">
-              <label><input type="checkbox" name="notif_admin" value="1"<?= settings_get('notif_admin') === '1' ? ' checked' : '' ?>> Kabari pengelola saat bukti transfer diunggah</label>
-            </div>
-            <div class="field">
-              <label for="notif_admin_wa">Nomor WhatsApp pengelola</label>
-              <input class="input" id="notif_admin_wa" name="notif_admin_wa" type="text" value="<?= e(settings_get('notif_admin_wa')) ?>" placeholder="08xxxxxxxxxx" inputmode="numeric">
-            </div>
-          </div>
-          <div class="adm-actions">
-            <button class="btn btn-gold" type="submit"><?= icon('check', 15) ?> Simpan pengaturan WhatsApp</button>
-          </div>
-        </form>
-        <div class="divider"></div>
-        <form method="post" action="admin.php?tab=pengaturan" class="adm-form" style="margin-top:10px">
-          <?= csrf_field() ?>
-          <input type="hidden" name="aksi" value="wa_tes">
-          <div class="form-grid">
-            <div class="field">
-              <label for="tes_wa">Kirim pesan uji ke</label>
-              <input class="input" id="tes_wa" name="tes_wa" type="text" value="<?= e(site_wa()) ?>" placeholder="08xxxxxxxxxx" inputmode="numeric">
-            </div>
-            <div class="field" style="display:flex;align-items:flex-end">
-              <button class="btn btn-ghost btn-sm" type="submit"<?= fonnte_siap() ? '' : ' disabled' ?>><?= icon('phone', 14) ?> Tes koneksi &amp; kirim</button>
-            </div>
-          </div>
-        </form>
-        <form method="post" action="admin.php?tab=pengaturan" style="margin-top:10px">
-          <?= csrf_field() ?>
-          <input type="hidden" name="aksi" value="notif_proses">
-          <button class="btn btn-ghost btn-sm" type="submit"<?= fonnte_siap() ? '' : ' disabled' ?>><?= icon('refresh', 14) ?> Kirim antrean notifikasi sekarang</button>
-        </form>
       </div>
 
       <div class="adm-card">

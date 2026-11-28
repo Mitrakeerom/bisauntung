@@ -216,7 +216,6 @@ function suipay_api(string $method, string $path, ?array $body = null, ?string $
     $raw  = curl_exec($ch);
     $http = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
     $err  = curl_error($ch);
-    curl_close($ch);
 
     if ($raw === false) {
         error_log('[bisauntung] SUI PAY ' . $path . ' gagal terhubung: ' . $err);
@@ -510,4 +509,296 @@ function suipay_tanda_sah(array $payload, string $secret): bool
 {
     $sign = strtolower(trim((string) ($payload['sign'] ?? '')));
     return $secret !== '' && $sign !== '' && hash_equals(suipay_tanda($payload, $secret), $sign);
+}
+
+/* =========================== saldo & penarikan (payout) =========================== */
+
+const SUIPAY_PAYOUT_MIN  = 10000; // nominal minimum payout (IDR)
+const SUIPAY_SALDO_DETIK = 60;    // umur cache saldo sebelum diambil ulang
+
+/** Bank & e-wallet tujuan payout yang diterima SUI PAY: kode => label. */
+const SUIPAY_BANK_PAYOUT = [
+    'BCA'       => 'Bank BCA',
+    'BRI'       => 'Bank BRI',
+    'MANDIRI'   => 'Bank Mandiri',
+    'BNI'       => 'Bank BNI 46',
+    'BSI'       => 'BSI (Bank Syariah Indonesia)',
+    'PERMATA'   => 'Bank Permata',
+    'CIMB'      => 'Bank CIMB Niaga',
+    'DANAMON'   => 'Bank Danamon',
+    'OCBC'      => 'Bank OCBC NISP',
+    'HANA'      => 'Bank Hana',
+    'GOPAY'     => 'GoPay',
+    'OVO'       => 'OVO',
+    'DANA'      => 'DANA',
+    'SHOPEEPAY' => 'ShopeePay',
+    'LINKAJA'   => 'LinkAja',
+];
+
+/**
+ * Saldo merchant (GET /balance). Di-cache singkat supaya panel tidak menembak API
+ * setiap kali halaman dibuka; paksa = true untuk tombol "Muat ulang saldo".
+ *
+ * @return array{ok:bool,saldo:int,pending:int,beku:int,settlement:string,berikut:string,error:string,umur:int}
+ */
+function suipay_saldo(bool $paksa = false): array
+{
+    $kosong = [
+        'ok' => false, 'saldo' => 0, 'pending' => 0, 'beku' => 0,
+        'settlement' => '', 'berikut' => '', 'error' => '', 'umur' => 0,
+    ];
+    if (!suipay_aktif()) {
+        return $kosong + ['error' => 'SUI PAY belum aktif.'];
+    }
+
+    $cache = json_decode(settings_get('suipay_saldo_cache'), true);
+    if (!$paksa && is_array($cache) && isset($cache['at']) && time() - (int) $cache['at'] < SUIPAY_SALDO_DETIK) {
+        return array_merge($kosong, [
+            'ok'         => true,
+            'saldo'      => (int) ($cache['saldo'] ?? 0),
+            'pending'    => (int) ($cache['pending'] ?? 0),
+            'beku'       => (int) ($cache['beku'] ?? 0),
+            'settlement' => (string) ($cache['settlement'] ?? ''),
+            'berikut'    => (string) ($cache['berikut'] ?? ''),
+            'umur'       => time() - (int) $cache['at'],
+        ]);
+    }
+
+    $res = suipay_api('GET', '/balance', null, null, 15);
+    if (!$res['ok']) {
+        return $kosong + ['error' => $res['error']];
+    }
+    $d = $res['data'];
+    $isi = [
+        'at'         => time(),
+        'saldo'      => (int) round((float) ($d['available_balance'] ?? 0)),
+        'pending'    => (int) round((float) ($d['pending_balance'] ?? 0)),
+        'beku'       => (int) round((float) ($d['frozen_balance'] ?? 0)),
+        'settlement' => (string) ($d['payout_settlement'] ?? ''),
+        'berikut'    => (string) ($d['next_settlement_at'] ?? ''),
+    ];
+    settings_set(['suipay_saldo_cache' => (string) json_encode($isi)]);
+    return array_merge($kosong, [
+        'ok'         => true,
+        'saldo'      => $isi['saldo'],
+        'pending'    => $isi['pending'],
+        'beku'       => $isi['beku'],
+        'settlement' => $isi['settlement'],
+        'berikut'    => $isi['berikut'],
+        'umur'       => 0,
+    ]);
+}
+
+/* ---------------- tabel penarikan ---------------- */
+
+function suipay_tarik_tabel_ada(): bool
+{
+    return settings_get('suipay_tarik_tabel') === '1';
+}
+
+/** Dibuat saat penarikan pertama — sama polanya dengan tabel pembayaran. */
+function suipay_tarik_tabel(): void
+{
+    static $siap = false;
+    if ($siap || suipay_tarik_tabel_ada()) {
+        $siap = true;
+        return;
+    }
+    db()->exec('CREATE TABLE IF NOT EXISTS ' . t('withdraw') . ' (
+        `ref` VARCHAR(64) NOT NULL,
+        `nominal` BIGINT NOT NULL DEFAULT 0,
+        `fee` BIGINT NOT NULL DEFAULT 0,
+        `total` BIGINT NOT NULL DEFAULT 0,
+        `bank` VARCHAR(20) NOT NULL DEFAULT \'\',
+        `rekening` VARCHAR(40) NOT NULL DEFAULT \'\',
+        `nama` VARCHAR(80) NOT NULL DEFAULT \'\',
+        `telepon` VARCHAR(20) NOT NULL DEFAULT \'\',
+        `status` VARCHAR(12) NOT NULL DEFAULT \'proses\',
+        `order_status` INT NOT NULL DEFAULT 0,
+        `trx_id` VARCHAR(80) NOT NULL DEFAULT \'\',
+        `catatan` VARCHAR(255) NOT NULL DEFAULT \'\',
+        `oleh` VARCHAR(40) NOT NULL DEFAULT \'\',
+        `dibuat` DATETIME NOT NULL,
+        `diubah` DATETIME NOT NULL,
+        PRIMARY KEY (`ref`),
+        KEY `waktu` (`dibuat`)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci');
+    settings_set(['suipay_tarik_tabel' => '1']);
+    $siap = true;
+}
+
+function suipay_tarik_ada(): bool
+{
+    return suipay_tarik_tabel_ada();
+}
+
+function suipay_tarik_get(string $ref): ?array
+{
+    if (!suipay_tarik_tabel_ada()) {
+        return null;
+    }
+    return db_one('SELECT * FROM ' . t('withdraw') . ' WHERE `ref` = ?', [$ref]);
+}
+
+/** @return list<array> penarikan terbaru dulu */
+function suipay_tarik_all(int $limit = 50): array
+{
+    if (!suipay_tarik_tabel_ada()) {
+        return [];
+    }
+    $limit = max(1, min(200, $limit));
+    return db_all('SELECT * FROM ' . t('withdraw') . ' ORDER BY `dibuat` DESC LIMIT ' . $limit);
+}
+
+function suipay_tarik_ringkas(): array
+{
+    if (!suipay_tarik_tabel_ada()) {
+        return ['proses' => 0, 'sukses' => 0, 'nominal_sukses' => 0];
+    }
+    return [
+        'proses'         => (int) db_val('SELECT COUNT(*) FROM ' . t('withdraw') . " WHERE `status` = 'proses'"),
+        'sukses'         => (int) db_val('SELECT COUNT(*) FROM ' . t('withdraw') . " WHERE `status` = 'sukses'"),
+        'nominal_sukses' => (int) db_val('SELECT COALESCE(SUM(`nominal`), 0) FROM ' . t('withdraw') . " WHERE `status` = 'sukses'"),
+    ];
+}
+
+/** Nomor rekening / ID e-wallet: hanya digit, 5–40 karakter. */
+function suipay_rekening_sah(string $rekening): bool
+{
+    $d = preg_replace('/\D+/', '', $rekening) ?? '';
+    return strlen($d) >= 5 && strlen($d) <= 25;
+}
+
+/**
+ * Ajukan penarikan ke SUI PAY (POST /payout).
+ *
+ * @return array{ok:bool,error:string,ref:string}
+ */
+function suipay_tarik_buat(string $bank, string $rekening, string $nama, int $nominal, string $telepon = ''): array
+{
+    $gagal = static fn(string $e): array => ['ok' => false, 'error' => $e, 'ref' => ''];
+
+    if (!suipay_aktif()) {
+        return $gagal('SUI PAY belum aktif.');
+    }
+    $bank = strtoupper(trim($bank));
+    if (!isset(SUIPAY_BANK_PAYOUT[$bank])) {
+        return $gagal('Pilih bank atau e-wallet tujuan yang didukung.');
+    }
+    if (!suipay_rekening_sah($rekening)) {
+        return $gagal('Nomor rekening / ID e-wallet tidak valid (5–25 digit).');
+    }
+    $nama = trim(preg_replace('/\s+/', ' ', $nama) ?? '');
+    if (slen($nama) < 3 || slen($nama) > 80) {
+        return $gagal('Nama pemilik rekening harus 3–80 karakter.');
+    }
+    if ($nominal < SUIPAY_PAYOUT_MIN) {
+        return $gagal('Nominal penarikan minimal ' . rp(SUIPAY_PAYOUT_MIN) . '.');
+    }
+    if ($nominal > 500000000) {
+        return $gagal('Nominal penarikan terlalu besar. Pecah menjadi beberapa penarikan.');
+    }
+    $telepon = wa_normal($telepon);
+    if ($telepon !== '' && !preg_match('/^08\d{7,13}$/', $telepon)) {
+        return $gagal('Nomor HP penerima tidak valid. Contoh: 081234567890.');
+    }
+
+    $saldo = suipay_saldo(true);
+    if (!$saldo['ok']) {
+        return $gagal('Saldo tidak dapat dibaca: ' . $saldo['error']);
+    }
+    if ($saldo['saldo'] < $nominal) {
+        return $gagal('Saldo tersedia ' . rp($saldo['saldo']) . ' — tidak cukup untuk menarik ' . rp($nominal) . '.');
+    }
+
+    suipay_tarik_tabel();
+    $ref = 'WD-' . date('ymd') . '-' . strtoupper(bin2hex(random_bytes(3)));
+    $body = [
+        'order_id'     => $ref,
+        'amount'       => $nominal,
+        'bank_code'    => $bank,
+        'account_no'   => preg_replace('/\D+/', '', $rekening) ?? '',
+        'account_name' => suipay_potong($nama, 80),
+        'callback_url' => suipay_callback_url(),
+        'description'  => 'Penarikan saldo ' . SITE_NAME,
+    ];
+    if ($telepon !== '') {
+        $body['phone'] = $telepon;
+    }
+
+    $res = suipay_api('POST', '/payout', $body);
+    if (!$res['ok']) {
+        return $gagal($res['error']);
+    }
+    $d    = $res['data'];
+    $now  = date('Y-m-d H:i:s');
+    $trx  = suipay_potong((string) ($d['transaction_id'] ?? ''), 80);
+    $fee  = (int) round((float) ($d['fee'] ?? 0));
+    $tot  = (int) round((float) ($d['total_debit'] ?? 0));
+    db_run(
+        'INSERT INTO ' . t('withdraw') . ' (`ref`, `nominal`, `fee`, `total`, `bank`, `rekening`, `nama`, `telepon`, `status`, `trx_id`, `catatan`, `oleh`, `dibuat`, `diubah`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        [
+            $ref, $nominal, $fee, $tot, $bank,
+            suipay_potong((string) ($body['account_no']), 40),
+            suipay_potong($nama, 80), $telepon,
+            'proses', $trx, suipay_potong((string) ($d['status_message'] ?? ''), 255),
+            suipay_potong(admin_username(), 40), $now, $now,
+        ]
+    );
+    settings_set(['suipay_saldo_cache' => '']);
+    log_add('pembayaran', 'Penarikan SUI PAY ' . $ref . ' sebesar ' . rp($nominal) . ' ke ' . $bank . ' ' . $body['account_no'] . ' diajukan.');
+    return ['ok' => true, 'error' => '', 'ref' => $ref];
+}
+
+/** Terapkan status payout (webhook / query-order) ke baris penarikan. Idempoten. */
+function suipay_tarik_terapkan(string $ref, int $orderStatus, array $d = []): array
+{
+    if (!suipay_tarik_tabel_ada()) {
+        return ['ok' => false, 'pesan' => 'Penarikan ' . $ref . ' tidak dikenal.'];
+    }
+    $row = suipay_tarik_get($ref);
+    if (!$row) {
+        return ['ok' => false, 'pesan' => 'Penarikan ' . $ref . ' tidak dikenal.'];
+    }
+    $kel = suipay_kelompok($orderStatus);
+    $st  = $kel === 'sukses' ? 'sukses' : ($kel === 'gagal' ? 'gagal' : ($row['status'] === 'sukses' ? 'sukses' : 'proses'));
+    $fee = isset($d['fee']) ? (int) round((float) $d['fee']) : (int) $row['fee'];
+    $tot = isset($d['total_debit']) ? (int) round((float) $d['total_debit']) : (int) $row['total'];
+    $trx = trim((string) ($d['transaction_id'] ?? ''));
+    db_run(
+        'UPDATE ' . t('withdraw') . ' SET `status` = ?, `order_status` = ?, `fee` = ?, `total` = ?, `trx_id` = IF(? = \'\', `trx_id`, ?), `diubah` = ? WHERE `ref` = ?',
+        [$st, $orderStatus, max(0, $fee), max(0, $tot), suipay_potong($trx, 80), suipay_potong($trx, 80), date('Y-m-d H:i:s'), $ref]
+    );
+    if ($st !== $row['status']) {
+        log_add('pembayaran', 'Penarikan SUI PAY ' . $ref . ' berstatus ' . $st . ' (status gateway ' . $orderStatus . ').');
+        settings_set(['suipay_saldo_cache' => '']);
+    }
+    return ['ok' => true, 'pesan' => 'Status penarikan diperbarui: ' . $st . '.'];
+}
+
+/** Cek status penarikan ke SUI PAY (cadangan bila webhook terlewat). */
+function suipay_tarik_cek(string $ref): array
+{
+    $row = suipay_tarik_get($ref);
+    if (!$row) {
+        return ['ok' => false, 'pesan' => 'Penarikan tidak ditemukan.'];
+    }
+    if ($row['status'] === 'sukses') {
+        return ['ok' => true, 'pesan' => 'Penarikan ini sudah sukses.'];
+    }
+    $res = suipay_api('POST', '/query-order', ['order_id' => $ref, 'type' => 'payout'], null, 20);
+    if (!$res['ok']) {
+        return ['ok' => false, 'pesan' => $res['error']];
+    }
+    $d = $res['data'];
+    if ((string) ($d['order_id'] ?? $ref) !== $ref) {
+        return ['ok' => false, 'pesan' => 'Balasan SUI PAY tidak cocok dengan penarikan ini.'];
+    }
+    // /query-order payout bisa memakai transaction_status (proses/sukses/gagal) alih-alih order_status.
+    $os = (int) ($d['order_status'] ?? $d['orderStatus'] ?? 0);
+    $ts = strtolower(trim((string) ($d['transaction_status'] ?? '')));
+    if ($os === 0 && $ts !== '') {
+        $os = $ts === 'success' ? 2 : ($ts === 'failed' ? -1 : 0);
+    }
+    return suipay_tarik_terapkan($ref, $os, $d);
 }

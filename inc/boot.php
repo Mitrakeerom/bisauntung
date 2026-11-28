@@ -7,6 +7,7 @@ require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/helpers.php';
 require_once __DIR__ . '/store.php';
 require_once __DIR__ . '/fonnte.php';
+require_once __DIR__ . '/tpl.php';
 require_once __DIR__ . '/notif.php';
 require_once __DIR__ . '/otp.php';
 require_once __DIR__ . '/crm.php';

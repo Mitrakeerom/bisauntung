@@ -37,8 +37,35 @@ if (!suipay_tanda_sah($payload, suipay_webhook_secret())) {
 }
 
 $type = (string) ($payload['type'] ?? 'payin');
+if ($type === 'payout') {
+    // Notifikasi penarikan (withdraw) ke rekening bank / e-wallet.
+    $refW = (string) ($payload['merOrderNo'] ?? '');
+    if ($refW === '' || !suipay_tarik_ada()) {
+        echo 'success';
+        exit;
+    }
+    $feeW = (int) round((float) ($payload['fee'] ?? 0));
+    $amtW = (int) round((float) ($payload['amount'] ?? 0));
+    try {
+        $resW = suipay_tarik_terapkan($refW, (int) ($payload['orderStatus'] ?? 0), [
+            'fee'            => $feeW,
+            'total_debit'    => $feeW > 0 ? $amtW + $feeW : 0,
+            'transaction_id' => (string) ($payload['orderNo'] ?? ''),
+        ]);
+    } catch (Throwable $e) {
+        error_log('[bisauntung] webhook payout SUI PAY gagal diproses: ' . $e->getMessage());
+        http_response_code(500);
+        echo 'error';
+        exit;
+    }
+    if (!$resW['ok']) {
+        error_log('[bisauntung] webhook payout SUI PAY: ' . $resW['pesan']);
+    }
+    echo 'success';
+    exit;
+}
 if ($type !== 'payin') {
-    echo 'success'; // payout tidak dipakai situs ini
+    echo 'success'; // jenis notifikasi lain tidak dipakai situs ini
     exit;
 }
 if (strtoupper((string) ($payload['currency'] ?? 'IDR')) !== 'IDR') {

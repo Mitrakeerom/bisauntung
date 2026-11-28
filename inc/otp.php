@@ -147,9 +147,11 @@ function otp_kirim(string $wa, string $perkara, ?string $ip = null): array
         [$id, $wa, $perkara, otp_hash($id, $wa, $kode), $ip, $dibuat, $sampai]
     );
 
-    $pesan = SITE_NAME . "\nKode OTP Anda: {$kode}\n"
-        . 'Berlaku ' . OTP_BERLAKU_MENIT . ' menit untuk ' . OTP_PERKARA[$perkara] . ".\n"
-        . 'Jangan bagikan kode ini kepada siapa pun.';
+    $pesan = tpl_isi('otp', [
+        'kode_otp' => $kode,
+        'menit'    => OTP_BERLAKU_MENIT,
+        'perkara'  => OTP_PERKARA[$perkara],
+    ]);
 
     $kirim = fonnte_kirim($wa, $pesan);
     if (empty($kirim['ok'])) {

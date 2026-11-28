@@ -153,33 +153,37 @@ function fonnte_kirim(string $wa, string $pesan): array
 /**
  * Status perangkat Fonnte (untuk tombol "Tes koneksi" di panel).
  *
- * @return array{ok:bool,terhubung:bool,kuota:?int,perangkat:string,error:string}
+ * @return array{ok:bool,terhubung:bool,kuota:?int,perangkat:string,paket:string,kedaluwarsa:string,error:string}
  */
 function fonnte_perangkat(): array
 {
-    $kosong = ['ok' => false, 'terhubung' => false, 'kuota' => null, 'perangkat' => '', 'error' => 'Token Tristan belum diisi.'];
+    $kosong = ['ok' => false, 'terhubung' => false, 'kuota' => null, 'perangkat' => '', 'paket' => '', 'kedaluwarsa' => '', 'error' => 'Token Tristan belum diisi.'];
     if (!fonnte_siap()) {
         return $kosong;
     }
     $r = fonnte_permintaan(FONNTE_API_DEVICE, [], 10, true);
     if (!$r['ok']) {
-        return ['ok' => false, 'terhubung' => false, 'kuota' => null, 'perangkat' => '', 'error' => $r['error']];
+        return ['ok' => false, 'terhubung' => false, 'kuota' => null, 'perangkat' => '', 'paket' => '', 'kedaluwarsa' => '', 'error' => $r['error']];
     }
 
     $j      = (array) $r['json'];
     $status = strtolower((string) ($j['device_status'] ?? (($j['status'] ?? null) === true ? 'connected' : '')));
     $kuota  = isset($j['quota']) && is_numeric($j['quota']) ? (int) $j['quota'] : null;
     $nomor  = (string) ($j['device'] ?? ($j['number'] ?? ''));
+    $paket  = (string) ($j['package'] ?? '');
+    $akhir  = (string) ($j['expired'] ?? '');
 
     if (!fonnte_sukses($j)) {
         $g = fonnte_galat($j);
-        return ['ok' => false, 'terhubung' => false, 'kuota' => $kuota, 'perangkat' => $nomor, 'error' => $g !== '' ? $g : 'Perangkat Tristan tidak merespons.'];
+        return ['ok' => false, 'terhubung' => false, 'kuota' => $kuota, 'perangkat' => $nomor, 'paket' => $paket, 'kedaluwarsa' => $akhir, 'error' => $g !== '' ? $g : 'Perangkat Tristan tidak merespons.'];
     }
     return [
-        'ok'         => true,
-        'terhubung'  => in_array($status, ['connected', 'online', 'aktif'], true),
-        'kuota'      => $kuota,
-        'perangkat'  => $nomor,
-        'error'      => '',
+        'ok'          => true,
+        'terhubung'   => in_array($status, ['connected', 'online', 'aktif'], true),
+        'kuota'       => $kuota,
+        'perangkat'   => $nomor,
+        'paket'       => $paket,
+        'kedaluwarsa' => $akhir,
+        'error'       => '',
     ];
 }
