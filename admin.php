@@ -340,7 +340,7 @@ if (!$logged) {
                 'site_url' => rtrim(trim((string) ($_POST['site_url'] ?? '')), '/'),
             ];
             if ($kv['site_url'] !== '' && !preg_match('#^https://[^\s/]+(/[^\s]*)?$#i', $kv['site_url'])) {
-                flash_set('bad', 'Alamat situs harus diawali https:// (contoh: https://bisauntung.tristan.center).');
+                flash_set('bad', 'Alamat situs harus diawali https:// (contoh: https://bisauntung.com).');
                 redirect('admin.php?tab=suipay&sub=pengaturan');
             }
             // Kosong = tidak diubah (rahasia tidak pernah ditampilkan kembali).
