@@ -12,6 +12,7 @@ declare(strict_types=1);
 
 const FONNTE_API_SEND   = 'https://api.fonnte.com/send';
 const FONNTE_API_DEVICE = 'https://api.fonnte.com/device';
+const FONNTE_API_QR     = 'https://api.fonnte.com/qr';
 const FONNTE_TIMEOUT    = 12;
 
 /** Token perangkat Fonnte ('' bila belum diatur). */
@@ -186,4 +187,58 @@ function fonnte_perangkat(): array
         'kedaluwarsa' => $akhir,
         'error'       => '',
     ];
+}
+
+/**
+ * Minta QR atau kode penautan perangkat dari Fonnte (POST /qr).
+ *
+ * Fonnte mengembalikan gambar QR sebagai base64 pada field `url` (bukan URL
+ * gambar). Untuk type=code, kode penautan ada pada field `code`. Keduanya
+ * hanya ditampilkan kepada pengelola yang sudah masuk panel.
+ *
+ * @return array{ok:bool,jenis:string,qr:string,kode:string,error:string}
+ */
+function fonnte_qr(string $jenis = 'qr', string $wa = ''): array
+{
+    $gagal = static fn(string $e): array => ['ok' => false, 'jenis' => $jenis, 'qr' => '', 'kode' => '', 'error' => $e];
+
+    if (!fonnte_siap()) {
+        return $gagal('Token Tristan belum diisi.');
+    }
+    $jenis = $jenis === 'code' ? 'code' : 'qr';
+
+    $form = ['type' => $jenis];
+    if ($jenis === 'code') {
+        $target = fonnte_target($wa);
+        if ($target === '' || strlen($target) < 10) {
+            return $gagal('Nomor WhatsApp tidak valid. Contoh: 081234567890.');
+        }
+        $form['whatsapp'] = $target;
+    }
+
+    $r = fonnte_permintaan(FONNTE_API_QR, $form, 15);
+    if (!$r['ok']) {
+        return $gagal($r['error']);
+    }
+    $j = (array) $r['json'];
+    if (!fonnte_sukses($j)) {
+        $g = fonnte_galat($j);
+        // Fonnte membalas "device already connect" bila perangkat masih tersambung.
+        return $gagal($g !== '' ? $g : 'Gateway Tristan tidak mengembalikan QR.');
+    }
+
+    $qr   = trim((string) ($j['url'] ?? $j['qr'] ?? ''));
+    $kode = trim((string) ($j['code'] ?? ''));
+    if ($qr !== '') {
+        // Terima juga data URI bila suatu saat dikirim dalam bentuk itu.
+        $qr = preg_replace('#^data:image/[a-z0-9.+-]+;base64,#i', '', $qr) ?? '';
+        // Batasi: hanya base64 yang wajar (png hasilnya selalu diawali "iVBOR").
+        if (!preg_match('#^[A-Za-z0-9+/=]{100,}$#', $qr)) {
+            $qr = '';
+        }
+    }
+    if ($qr === '' && $kode === '') {
+        return $gagal('Gateway Tristan tidak mengembalikan QR atau kode penautan.');
+    }
+    return ['ok' => true, 'jenis' => $jenis, 'qr' => $qr, 'kode' => $kode, 'error' => ''];
 }

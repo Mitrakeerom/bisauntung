@@ -468,6 +468,44 @@ if (!$logged) {
             }
             redirect('admin.php?tab=wa');
 
+        case 'wa_qr':
+            if (!csrf_ok()) {
+                flash_set('bad', 'Sesi formulir kedaluwarsa.');
+                redirect('admin.php?tab=wa#tautkan');
+            }
+            unset($_SESSION['wa_qr']);
+            $jenis = (string) ($_POST['jenis'] ?? 'qr');
+            $res   = fonnte_qr($jenis, (string) ($_POST['qr_wa'] ?? ''));
+            if (empty($res['ok'])) {
+                $pesan = (string) $res['error'];
+                if (stripos($pesan, 'already connect') !== false) {
+                    flash_set('ok', 'Perangkat sudah tertaut ke WhatsApp — tidak perlu QR baru.');
+                } else {
+                    flash_set('bad', 'QR/kode penautan gagal diminta: ' . $pesan);
+                }
+                redirect('admin.php?tab=wa#tautkan');
+            }
+            // Disimpan di sesi saja — tidak pernah ditulis ke database atau log.
+            $_SESSION['wa_qr'] = [
+                'jenis' => (string) $res['jenis'],
+                'qr'    => (string) $res['qr'],
+                'kode'  => (string) $res['kode'],
+                'at'    => time(),
+            ];
+            log_add('pengaturan', 'Permintaan penautan perangkat WhatsApp (' . $res['jenis'] . ') dibuat dari panel.');
+            flash_set('ok', $res['qr'] !== ''
+                ? 'QR penautan siap — pindai dari WhatsApp di ponsel.'
+                : 'Kode penautan dibuat. Masukkan kode tersebut di WhatsApp ponsel.');
+            redirect('admin.php?tab=wa#tautkan');
+
+        case 'wa_qr_tutup':
+            if (!csrf_ok()) {
+                flash_set('bad', 'Sesi formulir kedaluwarsa.');
+                redirect('admin.php?tab=wa#tautkan');
+            }
+            unset($_SESSION['wa_qr']);
+            redirect('admin.php?tab=wa#tautkan');
+
         case 'set_tpl':
             if (!csrf_ok()) {
                 flash_set('bad', 'Sesi formulir kedaluwarsa.');
@@ -2334,6 +2372,13 @@ foreach ($waAsli as $b) {
       $lgNilai
   );
   $rowsOtp  = db_all('SELECT * FROM ' . t('otp') . ' ORDER BY `dibuat` DESC LIMIT 15');
+
+  // QR/kode penautan yang baru diminta; hanya hidup di sesi panel, kedaluwarsa 5 menit.
+  $qrSesi = $_SESSION['wa_qr'] ?? null;
+  if (!is_array($qrSesi) || !isset($qrSesi['at']) || time() - (int) $qrSesi['at'] > 300) {
+      unset($_SESSION['wa_qr']);
+      $qrSesi = null;
+  }
   ?>
   <div class="kpi-grid">
     <div class="kpi<?= fonnte_siap() ? '' : ' k-warn' ?>">
@@ -2379,6 +2424,56 @@ foreach ($waAsli as $b) {
         <button class="btn btn-ghost btn-sm" type="submit"<?= fonnte_siap() ? '' : ' disabled' ?>><?= icon('phone', 14) ?> Kirim pesan uji</button>
       </form>
     </div>
+  </div>
+
+  <div class="adm-card" id="tautkan">
+    <h2>Tautkan nomor WhatsApp</h2>
+    <p class="sub">Perangkat yang memakai token di atas harus tertaut ke WhatsApp di ponsel agar OTP dan notifikasi bisa dikirim. Penautan dilakukan dari panel ini — tanpa membuka situs Fonnte.</p>
+    <ol class="small" style="margin:0 0 14px 18px;line-height:1.85">
+      <li>Buka <strong>WhatsApp</strong> di ponsel → <strong>Perangkat tertaut</strong> → <strong>Tautkan perangkat</strong>.</li>
+      <li>Pindai QR di bawah, atau pilih <em>Tautkan dengan nomor telepon</em> lalu masukkan kode penautan.</li>
+      <li>Setelah tertaut, tekan <strong>Cek status perangkat</strong> di kartu Status gateway untuk memastikan.</li>
+    </ol>
+
+    <?php if ($qrSesi): ?>
+      <div style="display:flex;gap:18px;flex-wrap:wrap;align-items:flex-start;margin-bottom:14px">
+        <?php if ((string) ($qrSesi['qr'] ?? '') !== ''): ?>
+          <img src="data:image/png;base64,<?= e((string) $qrSesi['qr']) ?>" alt="QR penautan WhatsApp" width="220" height="220" style="background:#fff;padding:12px;border-radius:14px;display:block">
+        <?php endif; ?>
+        <?php if ((string) ($qrSesi['kode'] ?? '') !== ''): ?>
+          <div>
+            <p class="small" style="margin:0 0 6px">Kode penautan — masukkan di WhatsApp → Perangkat tertaut → Tautkan dengan nomor telepon:</p>
+            <p style="font-size:28px;letter-spacing:.16em;font-weight:600;margin:0"><?= e((string) $qrSesi['kode']) ?></p>
+          </div>
+        <?php endif; ?>
+      </div>
+      <p class="small muted" style="margin:0 0 10px">QR hanya berlaku sebentar. Bila kedaluwarsa atau gagal dipindai, minta QR baru.</p>
+      <form method="post" action="admin.php?tab=wa#tautkan" style="margin-bottom:12px">
+        <?= csrf_field() ?>
+        <input type="hidden" name="aksi" value="wa_qr_tutup">
+        <button class="btn btn-ghost btn-sm" type="submit"><?= icon('close', 14) ?> Tutup tampilan QR</button>
+      </form>
+    <?php endif; ?>
+
+    <div class="adm-actions" style="gap:10px;flex-wrap:wrap;margin-top:0">
+      <form method="post" action="admin.php?tab=wa#tautkan">
+        <?= csrf_field() ?>
+        <input type="hidden" name="aksi" value="wa_qr">
+        <input type="hidden" name="jenis" value="qr">
+        <button class="btn btn-gold btn-sm" type="submit"<?= fonnte_siap() ? '' : ' disabled' ?>><?= icon('phone', 14) ?> Tampilkan QR penautan</button>
+      </form>
+      <form method="post" action="admin.php?tab=wa#tautkan" style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap">
+        <?= csrf_field() ?>
+        <input type="hidden" name="aksi" value="wa_qr">
+        <input type="hidden" name="jenis" value="code">
+        <input class="input" name="qr_wa" type="text" value="<?= e(site_wa()) ?>" placeholder="08xxxxxxxxxx" inputmode="numeric" aria-label="Nomor WhatsApp untuk kode penautan" style="max-width:180px">
+        <button class="btn btn-line btn-sm" type="submit"<?= fonnte_siap() ? '' : ' disabled' ?>><?= icon('lock', 14) ?> Minta kode penautan</button>
+      </form>
+    </div>
+    <?php if (!fonnte_siap()): ?>
+      <p class="small muted" style="margin:12px 0 0">Isi token perangkat terlebih dahulu di kartu Pengaturan gateway.</p>
+    <?php endif; ?>
+    <p class="adm-note" style="margin-top:12px">QR dan kode hanya ditampilkan kepada pengelola yang sedang masuk panel; keduanya tidak disimpan di database maupun log. Bila perangkat sudah tertaut, meminta QR akan dijawab “device already connect”.</p>
   </div>
 
   <div class="adm-card">
