@@ -1,0 +1,13 @@
+# Kredensial basis data (hanya ada di server)
+inc/db.local.php
+
+# Data lama berisi informasi pribadi pembeli (cadangan impor, tidak ikut repo)
+data/
+
+# Pengaturan khusus server
+.user.ini
+
+# Berkas sementara
+*.log
+*.bak
+.DS_Store
