@@ -22,6 +22,19 @@ if (!in_array($sub, ['ringkasan', 'tarik', 'pengaturan'], true)) {
     $sub = 'ringkasan';
 }
 
+/* ---------------- penjagaan level akun ---------------- */
+// Operator yang akunnya dinonaktifkan/dihapus langsung diputus sesinya.
+if ($logged && !admin_operator_sah()) {
+    admin_logout();
+    flash_set('bad', 'Akun operator sudah tidak aktif. Silakan masuk kembali.');
+    redirect('admin.php');
+}
+// Operator hanya boleh membuka halaman operasional, bukan Pengaturan/SUI PAY.
+if ($logged && !admin_boleh_tab($tab)) {
+    flash_set('bad', 'Halaman itu khusus pemilik. Akun operator hanya menjalankan operasional situs.');
+    redirect('admin.php');
+}
+
 /* ---------------- penjagaan: POST kosong karena post_max_size terlampaui ---------------- */
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && empty($_POST) && (int) ($_SERVER['CONTENT_LENGTH'] ?? 0) > 0) {
     flash_set('bad', 'Berkas yang dikirim terlalu besar sehingga formulir tidak terbaca. Kecilkan foto lalu simpan ulang — data lama tidak diubah.');
@@ -44,6 +57,11 @@ if (!$logged) {
         redirect('admin.php');
     }
 } else {
+    // Level operator: pengaturan, kredensial, dan penghapusan data tetap milik pemilik.
+    if ($aksi !== '' && !admin_boleh_aksi($aksi)) {
+        flash_set('bad', 'Aksi itu khusus pemilik. Akun operator tidak dapat mengubah pengaturan atau menghapus data.');
+        redirect('admin.php' . (admin_boleh_tab($tab) ? '?tab=' . rawurlencode($tab) : ''));
+    }
     switch ($aksi) {
         case 'logout':
             if (csrf_ok()) {
@@ -638,6 +656,48 @@ if (!$logged) {
             log_clear();
             flash_set('ok', 'Riwayat aktivitas dibersihkan.');
             redirect('admin.php?tab=pengaturan');
+
+        case 'op_tambah':
+            if (!csrf_ok()) {
+                flash_set('bad', 'Sesi formulir kedaluwarsa.');
+                redirect('admin.php?tab=pengaturan#operator');
+            }
+            $res = admin_user_tambah(
+                (string) ($_POST['op_user'] ?? ''),
+                (string) ($_POST['op_nama'] ?? ''),
+                (string) ($_POST['op_pass'] ?? '')
+            );
+            flash_set(empty($res['ok']) ? 'bad' : 'ok', empty($res['ok'])
+                ? (string) $res['error']
+                : 'Akun operator ditambahkan. Sampaikan username dan password lewat jalur yang aman.');
+            redirect('admin.php?tab=pengaturan#operator');
+
+        case 'op_sandi':
+            if (!csrf_ok()) {
+                flash_set('bad', 'Sesi formulir kedaluwarsa.');
+                redirect('admin.php?tab=pengaturan#operator');
+            }
+            $res = admin_user_sandi((string) ($_POST['id'] ?? ''), (string) ($_POST['op_pass'] ?? ''));
+            flash_set(empty($res['ok']) ? 'bad' : 'ok', empty($res['ok']) ? (string) $res['error'] : 'Password operator diperbarui.');
+            redirect('admin.php?tab=pengaturan#operator');
+
+        case 'op_aktif':
+            if (!csrf_ok()) {
+                flash_set('bad', 'Sesi formulir kedaluwarsa.');
+                redirect('admin.php?tab=pengaturan#operator');
+            }
+            $res = admin_user_aktif((string) ($_POST['id'] ?? ''), (string) ($_POST['aktif'] ?? '') === '1');
+            flash_set(empty($res['ok']) ? 'bad' : 'ok', empty($res['ok']) ? (string) $res['error'] : 'Status akun operator diperbarui.');
+            redirect('admin.php?tab=pengaturan#operator');
+
+        case 'op_hapus':
+            if (!csrf_ok()) {
+                flash_set('bad', 'Sesi formulir kedaluwarsa.');
+                redirect('admin.php?tab=pengaturan#operator');
+            }
+            $res = admin_user_hapus((string) ($_POST['id'] ?? ''));
+            flash_set(empty($res['ok']) ? 'bad' : 'ok', empty($res['ok']) ? (string) $res['error'] : 'Akun operator dihapus.');
+            redirect('admin.php?tab=pengaturan#operator');
     }
 }
 
@@ -836,6 +896,11 @@ $menu = [
     ['k' => 'pengaturan', 'label' => 'Pengaturan',     'icon' => 'settings', 'href' => 'admin.php?tab=pengaturan'],
 ];
 
+// Akun operator hanya melihat menu yang boleh dibukanya.
+if (admin_level() !== LEVEL_OWNER) {
+    $menu = array_values(array_filter($menu, static fn(array $m): bool => admin_boleh_tab((string) $m['k'])));
+}
+
 $judulTab = [
     'ringkasan'  => 'Ringkasan',
     'produk'     => $formProduk ? ($formProduk['id'] !== '' ? 'Ubah produk' : 'Tambah produk') : 'Produk',
@@ -892,7 +957,7 @@ foreach ($waAsli as $b) {
     <div class="adm-side-foot">
       <div class="adm-user">
         <?= icon('user', 17) ?>
-        <div><strong><?= e(admin_username()) ?></strong><small>Pengelola</small></div>
+        <div><strong><?= e(admin_nama()) ?></strong><small><?= admin_level() === LEVEL_OWNER ? 'Pemilik' : 'Operator' ?></small></div>
       </div>
       <form method="post" action="admin.php">
         <?= csrf_field() ?>
@@ -2471,11 +2536,12 @@ foreach ($waAsli as $b) {
       </form>
     </div>
     <?php if (!fonnte_siap()): ?>
-      <p class="small muted" style="margin:12px 0 0">Isi token perangkat terlebih dahulu di kartu Pengaturan gateway.</p>
+      <p class="small muted" style="margin:12px 0 0"><?= admin_level() === LEVEL_OWNER ? 'Isi token perangkat terlebih dahulu di kartu Pengaturan gateway.' : 'Token perangkat belum diisi — hubungi pemilik situs untuk mengaktifkannya.' ?></p>
     <?php endif; ?>
     <p class="adm-note" style="margin-top:12px">QR dan kode hanya ditampilkan kepada pengelola yang sedang masuk panel; keduanya tidak disimpan di database maupun log. Bila perangkat sudah tertaut, meminta QR akan dijawab “device already connect”.</p>
   </div>
 
+  <?php if (admin_level() === LEVEL_OWNER): ?>
   <div class="adm-card">
     <h2>Pengaturan gateway</h2>
     <p class="sub">Token perangkat dan sakelar fitur. Pesan dikirim lewat perangkat WhatsApp yang terhubung ke akun Tristan.</p>
@@ -2541,6 +2607,12 @@ foreach ($waAsli as $b) {
       <button class="btn btn-ghost btn-sm" type="submit"><?= icon('refresh', 14) ?> Kembalikan teks bawaan</button>
     </form>
   </div>
+  <?php else: ?>
+  <div class="adm-card">
+    <h2>Pengaturan gateway</h2>
+    <p class="sub">Token perangkat, sakelar OTP, dan template pesan hanya dapat diubah oleh pemilik situs. Akun operator tetap dapat memeriksa status perangkat, menautkan WhatsApp, dan mengirim ulang pesan yang gagal dari halaman ini.</p>
+  </div>
+  <?php endif; ?>
 
   <div class="adm-card">
     <h2>Log pengiriman notifikasi</h2>
@@ -2766,6 +2838,74 @@ foreach ($waAsli as $b) {
             <input class="input" id="pass_lama" name="pass_lama" type="password" required autocomplete="current-password">
           </div>
           <button class="btn btn-gold btn-sm btn-block" type="submit"><?= icon('lock', 14) ?> Perbarui akun</button>
+        </form>
+      </div>
+
+      <div class="adm-card" id="operator">
+        <h2>Akun operator</h2>
+        <p class="sub">Operator membantu menjalankan situs: produk, pesanan, member, undian, dan WhatsApp. Akun operator tidak dapat membuka Pengaturan atau SUI PAY, mengubah kredensial, maupun menghapus data.</p>
+        <?php $opRows = admin_users(); ?>
+        <?php if ($opRows): ?>
+          <div class="tbl-wrap">
+            <table class="tbl">
+              <thead><tr><th>Operator</th><th>Status</th><th>Terakhir masuk</th><th>Tindakan</th></tr></thead>
+              <tbody>
+                <?php foreach ($opRows as $op): ?>
+                  <?php $opId = (string) $op['id']; $opAktif = (string) $op['aktif'] === '1'; ?>
+                  <tr>
+                    <td><strong><?= e((string) $op['nama']) ?></strong><br><span class="small dim"><?= e((string) $op['user']) ?></span></td>
+                    <td class="nowrap"><?= $opAktif ? '<span class="small">Aktif</span>' : '<span class="small dim">Nonaktif</span>' ?></td>
+                    <td class="nowrap small"><?= (string) ($op['login_terakhir'] ?? '') !== '' ? e(tanggal_singkat((string) $op['login_terakhir'])) : '<span class="dim">—</span>' ?></td>
+                    <td>
+                      <form method="post" action="admin.php?tab=pengaturan#operator" style="margin:0 0 8px">
+                        <?= csrf_field() ?>
+                        <input type="hidden" name="aksi" value="op_sandi">
+                        <input type="hidden" name="id" value="<?= e($opId) ?>">
+                        <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+                          <input class="input" name="op_pass" type="password" required minlength="8" autocomplete="new-password" placeholder="Password baru" aria-label="Password baru untuk <?= e((string) $op['user']) ?>" style="max-width:150px">
+                          <button class="btn btn-ghost btn-sm" type="submit"><?= icon('lock', 13) ?> Atur</button>
+                        </div>
+                      </form>
+                      <div style="display:flex;gap:6px;flex-wrap:wrap">
+                        <form method="post" action="admin.php?tab=pengaturan#operator" style="margin:0">
+                          <?= csrf_field() ?>
+                          <input type="hidden" name="aksi" value="op_aktif">
+                          <input type="hidden" name="id" value="<?= e($opId) ?>">
+                          <input type="hidden" name="aktif" value="<?= $opAktif ? '0' : '1' ?>">
+                          <button class="btn btn-ghost btn-sm" type="submit"><?= $opAktif ? 'Nonaktifkan' : 'Aktifkan' ?></button>
+                        </form>
+                        <form method="post" action="admin.php?tab=pengaturan#operator" style="margin:0" onsubmit="return confirm('Hapus akun operator ini?')">
+                          <?= csrf_field() ?>
+                          <input type="hidden" name="aksi" value="op_hapus">
+                          <input type="hidden" name="id" value="<?= e($opId) ?>">
+                          <button class="btn btn-ghost btn-sm" type="submit"><?= icon('trash', 13) ?> Hapus</button>
+                        </form>
+                      </div>
+                    </td>
+                  </tr>
+                <?php endforeach; ?>
+              </tbody>
+            </table>
+          </div>
+        <?php else: ?>
+          <p class="small muted">Belum ada akun operator.</p>
+        <?php endif; ?>
+        <form method="post" action="admin.php?tab=pengaturan#operator" class="adm-form" style="margin-top:14px">
+          <?= csrf_field() ?>
+          <input type="hidden" name="aksi" value="op_tambah">
+          <div class="field">
+            <label for="op_user">Username operator (min. 3 karakter)</label>
+            <input class="input" id="op_user" name="op_user" type="text" required minlength="3" maxlength="40" autocomplete="off" pattern="[A-Za-z0-9._\-]{3,40}">
+          </div>
+          <div class="field">
+            <label for="op_nama">Nama tampilan</label>
+            <input class="input" id="op_nama" name="op_nama" type="text" maxlength="80" autocomplete="off" placeholder="Kosongkan untuk memakai username">
+          </div>
+          <div class="field">
+            <label for="op_pass">Password awal (min. 8 karakter)</label>
+            <input class="input" id="op_pass" name="op_pass" type="password" required minlength="8" autocomplete="new-password">
+          </div>
+          <button class="btn btn-gold btn-sm btn-block" type="submit"><?= icon('plus', 14) ?> Tambah operator</button>
         </form>
       </div>
 

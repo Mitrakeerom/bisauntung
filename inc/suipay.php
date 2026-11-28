@@ -742,7 +742,7 @@ function suipay_tarik_buat(string $bank, string $rekening, string $nama, int $no
             suipay_potong((string) ($body['account_no']), 40),
             suipay_potong($nama, 80), $telepon,
             'proses', $trx, suipay_potong((string) ($d['status_message'] ?? ''), 255),
-            suipay_potong(admin_username(), 40), $now, $now,
+            suipay_potong(admin_nama(), 40), $now, $now,
         ]
     );
     settings_set(['suipay_saldo_cache' => '']);

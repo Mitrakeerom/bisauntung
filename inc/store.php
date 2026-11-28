@@ -163,6 +163,15 @@ function log_all(): array
 
 function log_add(string $aksi, string $detail): void
 {
+    // Catat nama operator yang melakukan aksi — hanya untuk permintaan dari panel.
+    if (basename((string) ($_SERVER['SCRIPT_FILENAME'] ?? '')) === 'admin.php'
+        && !empty($_SESSION['admin_ok']) && ($_SESSION['admin_level'] ?? '') === 'operator'
+        && !in_array($aksi, ['masuk', 'keluar'], true)) {
+        $nama = trim((string) ($_SESSION['admin_name'] ?? ''));
+        if ($nama !== '') {
+            $detail .= ' · oleh ' . $nama;
+        }
+    }
     db_run('INSERT INTO ' . t('aktivitas') . ' (`at`, `aksi`, `detail`) VALUES (?, ?, ?)', [date('Y-m-d H:i:s'), substr($aksi, 0, 32), $detail]);
     // Simpan hanya LOG_MAKS entri terakhir.
     $batas = db_val('SELECT `id` FROM ' . t('aktivitas') . ' ORDER BY `id` DESC LIMIT 1 OFFSET ' . LOG_MAKS);

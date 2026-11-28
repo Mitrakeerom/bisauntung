@@ -12,7 +12,7 @@
 declare(strict_types=1);
 
 const DB_CONFIG_FILE    = __DIR__ . '/db.local.php';
-const DB_SCHEMA_VERSION = '3';
+const DB_SCHEMA_VERSION = '4';
 
 function db_config(): array
 {
@@ -332,6 +332,19 @@ function db_schema(): array
             PRIMARY KEY (`id`),
             KEY `status_dibuat` (`status`, `dibuat`),
             KEY `dibuat` (`dibuat`)
+        )' . $opt,
+        // Akun operator (level selain pemilik). Pemilik tetap di tabel settings.
+        'users' => 'CREATE TABLE IF NOT EXISTS ' . t('users') . ' (
+            `id` VARCHAR(16) NOT NULL,
+            `user` VARCHAR(40) NOT NULL,
+            `nama` VARCHAR(80) NOT NULL DEFAULT \'\',
+            `hash` VARCHAR(255) NOT NULL,
+            `level` VARCHAR(16) NOT NULL DEFAULT \'operator\',
+            `aktif` TINYINT(1) NOT NULL DEFAULT 1,
+            `login_terakhir` DATETIME NULL DEFAULT NULL,
+            `dibuat` DATETIME NOT NULL,
+            PRIMARY KEY (`id`),
+            UNIQUE KEY `user` (`user`)
         )' . $opt,
     ];
 }
