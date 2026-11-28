@@ -399,7 +399,7 @@ if (!$logged) {
                 'notif_admin'    => !empty($_POST['notif_admin']) ? '1' : '0',
                 'notif_admin_wa' => wa_normal((string) ($_POST['notif_admin_wa'] ?? '')),
             ];
-            $tokenBaru = trim((string) ($_POST['fonnte_token'] ?? ''));
+            $tokenBaru = trim((string) ($_POST['wa_token'] ?? ''));
             if ($tokenBaru !== '') {
                 $kv['fonnte_token'] = $tokenBaru;
             }
@@ -2295,7 +2295,7 @@ foreach ($waAsli as $b) {
           </div>
           <div class="field col-2">
             <label for="suipay_api_key">API key</label>
-            <input class="input" id="suipay_api_key" name="suipay_api_key" type="password" autocomplete="off" placeholder="<?= suipay_api_key() !== '' ? 'Tersimpan (…' . e(substr(suipay_api_key(), -4)) . ') — kosongkan bila tidak diganti' : 'sui-api-key_…' ?>">
+            <input class="input" id="suipay_api_key" name="suipay_api_key" type="password" autocomplete="off" placeholder="<?= suipay_api_key() !== '' ? 'Tersimpan — kosongkan bila tidak diganti' : 'sui-api-key_…' ?>">
             <span class="hint">Buat di suipay.space/dashboard/api-keys. Hanya disimpan di server, tidak ditampilkan lagi.</span>
           </div>
           <div class="field col-2">
@@ -2428,7 +2428,7 @@ foreach ($waAsli as $b) {
 
   <div class="adm-card" id="tautkan">
     <h2>Tautkan nomor WhatsApp</h2>
-    <p class="sub">Perangkat yang memakai token di atas harus tertaut ke WhatsApp di ponsel agar OTP dan notifikasi bisa dikirim. Penautan dilakukan dari panel ini — tanpa membuka situs Fonnte.</p>
+    <p class="sub">Perangkat yang memakai token di atas harus tertaut ke WhatsApp di ponsel agar OTP dan notifikasi bisa dikirim. Penautan dilakukan dari panel ini — tanpa membuka dashboard Tristan.</p>
     <ol class="small" style="margin:0 0 14px 18px;line-height:1.85">
       <li>Buka <strong>WhatsApp</strong> di ponsel → <strong>Perangkat tertaut</strong> → <strong>Tautkan perangkat</strong>.</li>
       <li>Pindai QR di bawah, atau pilih <em>Tautkan dengan nomor telepon</em> lalu masukkan kode penautan.</li>
@@ -2484,8 +2484,8 @@ foreach ($waAsli as $b) {
       <input type="hidden" name="aksi" value="set_wa">
       <div class="form-grid">
         <div class="field col-2">
-          <label for="fonnte_token">Token perangkat Tristan</label>
-          <input class="input" id="fonnte_token" name="fonnte_token" type="password" autocomplete="off" placeholder="<?= fonnte_token() !== '' ? 'Tersimpan (…' . e(substr(fonnte_token(), -4)) . ') — kosongkan bila tidak diganti' : 'Tempel token perangkat Tristan di sini' ?>">
+          <label for="wa_token">Token perangkat Tristan</label>
+          <input class="input" id="wa_token" name="wa_token" type="password" autocomplete="off" placeholder="<?= fonnte_token() !== '' ? 'Tersimpan — kosongkan bila tidak diganti' : 'Tempel token perangkat Tristan di sini' ?>">
           <span class="hint">Ambil dari panel perangkat WhatsApp Tristan → menu Device → token. Hanya disimpan di server dan tidak ditampilkan kembali.</span>
         </div>
         <div class="field col-2">
