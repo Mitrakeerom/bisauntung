@@ -178,9 +178,11 @@ function fonnte_perangkat(): array
         $g = fonnte_galat($j);
         return ['ok' => false, 'terhubung' => false, 'kuota' => $kuota, 'perangkat' => $nomor, 'paket' => $paket, 'kedaluwarsa' => $akhir, 'error' => $g !== '' ? $g : 'Perangkat Tristan tidak merespons.'];
     }
+    // Fonnte memakai "connect" untuk perangkat yang tersambung; terima variasi lain juga.
+    $terhubung = in_array($status, ['connect', 'connected', 'online', 'aktif', 'active'], true);
     return [
         'ok'          => true,
-        'terhubung'   => in_array($status, ['connected', 'online', 'aktif'], true),
+        'terhubung'   => $terhubung,
         'kuota'       => $kuota,
         'perangkat'   => $nomor,
         'paket'       => $paket,
