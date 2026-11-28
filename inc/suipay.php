@@ -761,7 +761,8 @@ function suipay_tarik_terapkan(string $ref, int $orderStatus, array $d = []): ar
         return ['ok' => false, 'pesan' => 'Penarikan ' . $ref . ' tidak dikenal.'];
     }
     $kel = suipay_kelompok($orderStatus);
-    $st  = $kel === 'sukses' ? 'sukses' : ($kel === 'gagal' ? 'gagal' : ($row['status'] === 'sukses' ? 'sukses' : 'proses'));
+    // "pending" tidak menurunkan status yang sudah final (mis. gagal tetap gagal).
+    $st  = $kel === 'sukses' ? 'sukses' : ($kel === 'gagal' ? 'gagal' : ($row['status'] === 'proses' ? 'proses' : (string) $row['status']));
     $fee = isset($d['fee']) ? (int) round((float) $d['fee']) : (int) $row['fee'];
     $tot = isset($d['total_debit']) ? (int) round((float) $d['total_debit']) : (int) $row['total'];
     $trx = trim((string) ($d['transaction_id'] ?? ''));
