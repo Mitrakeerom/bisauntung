@@ -226,7 +226,7 @@ function admin_ganti_akun(string $user, string $passBaru, string $passLama): arr
         'admin_user' => $user,
         'admin_hash' => password_hash($passBaru, PASSWORD_DEFAULT),
     ]);
-    log_add('keamanan', 'Akun pengelola diperbarui (username & password)');
+    log_add('keamanan', 'Akun pemilik diperbarui (username & password)');
     return ['ok' => true];
 }
 

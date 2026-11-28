@@ -261,6 +261,47 @@ body.p-admin { background: var(--ink-950); }
 }
 .winner-kupon small { display: block; font-size: 9.5px; letter-spacing: .1em; color: var(--dim); font-weight: 400; text-transform: uppercase; }
 
+/* ---------------- akun operator ---------------- */
+
+.op-card .tbl-wrap { margin-top: 2px; }
+.op-who strong { display: block; font-size: 13px; font-weight: 600; color: #fff; }
+.op-who span { font-size: 11.5px; color: var(--dim); }
+.op-act-h { text-align: right; }
+.op-actions { justify-content: flex-end; }
+.op-actions form { margin: 0; }
+.op-actions .btn { white-space: nowrap; }
+
+.op-sandi { display: block; }
+.op-sandi > summary { list-style: none; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+.op-sandi > summary::-webkit-details-marker { display: none; }
+.op-sandi > summary:hover { color: #fff; }
+.op-sandi[open] { flex: 1 1 100%; order: 9; }
+.op-sandi-form { display: flex; gap: 6px; align-items: center; margin-top: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.op-sandi-form .input { flex: 1 1 160px; min-width: 0; }
+
+.op-form { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line-2); }
+.op-form-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin: 0 0 14px;
+}
+.op-form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 0 16px; align-items: start; }
+.op-form-grid .field { margin-bottom: 6px; }
+.op-submit { align-self: end; }
+.op-submit .btn { width: 100%; justify-content: center; }
+.badge.b-aktif { color: #86EFAC; border-color: rgba(74, 222, 128, .35); background: rgba(74, 222, 128, .1); }
+.badge.b-nonaktif { color: var(--dim); border-color: var(--line-2); background: rgba(255, 255, 255, .03); }
+
+@media (max-width: 620px) {
+  .op-submit .btn { width: auto; }
+}
+
 /* ---------------- responsif ---------------- */
 
 @media (max-width: 1100px) {

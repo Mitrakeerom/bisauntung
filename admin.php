@@ -635,7 +635,7 @@ if (!$logged) {
                 (string) ($_POST['pass_baru'] ?? ''),
                 (string) ($_POST['pass_lama'] ?? '')
             );
-            flash_set(empty($res['ok']) ? 'bad' : 'ok', empty($res['ok']) ? (string) $res['error'] : 'Akun pengelola diperbarui.');
+            flash_set(empty($res['ok']) ? 'bad' : 'ok', empty($res['ok']) ? (string) $res['error'] : 'Akun pemilik diperbarui.');
             redirect('admin.php?tab=pengaturan');
 
         case 'demo_purge':
@@ -2820,8 +2820,8 @@ foreach ($waAsli as $b) {
 
     <aside>
       <div class="adm-card">
-        <h2>Akun pengelola</h2>
-        <p class="sub">Username saat ini: <strong class="strong"><?= e(admin_username()) ?></strong></p>
+        <h2>Akun pemilik</h2>
+        <p class="sub">Username pemilik saat ini: <strong class="strong"><?= e(admin_username()) ?></strong></p>
         <form method="post" action="admin.php?tab=pengaturan" class="adm-form">
           <?= csrf_field() ?>
           <input type="hidden" name="aksi" value="set_akun">
@@ -2841,74 +2841,6 @@ foreach ($waAsli as $b) {
         </form>
       </div>
 
-      <div class="adm-card" id="operator">
-        <h2>Akun operator</h2>
-        <p class="sub">Operator membantu menjalankan situs: produk, pesanan, member, undian, dan WhatsApp. Akun operator tidak dapat membuka Pengaturan atau SUI PAY, mengubah kredensial, maupun menghapus data.</p>
-        <?php $opRows = admin_users(); ?>
-        <?php if ($opRows): ?>
-          <div class="tbl-wrap">
-            <table class="tbl">
-              <thead><tr><th>Operator</th><th>Status</th><th>Terakhir masuk</th><th>Tindakan</th></tr></thead>
-              <tbody>
-                <?php foreach ($opRows as $op): ?>
-                  <?php $opId = (string) $op['id']; $opAktif = (string) $op['aktif'] === '1'; ?>
-                  <tr>
-                    <td><strong><?= e((string) $op['nama']) ?></strong><br><span class="small dim"><?= e((string) $op['user']) ?></span></td>
-                    <td class="nowrap"><?= $opAktif ? '<span class="small">Aktif</span>' : '<span class="small dim">Nonaktif</span>' ?></td>
-                    <td class="nowrap small"><?= (string) ($op['login_terakhir'] ?? '') !== '' ? e(tanggal_singkat((string) $op['login_terakhir'])) : '<span class="dim">—</span>' ?></td>
-                    <td>
-                      <form method="post" action="admin.php?tab=pengaturan#operator" style="margin:0 0 8px">
-                        <?= csrf_field() ?>
-                        <input type="hidden" name="aksi" value="op_sandi">
-                        <input type="hidden" name="id" value="<?= e($opId) ?>">
-                        <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
-                          <input class="input" name="op_pass" type="password" required minlength="8" autocomplete="new-password" placeholder="Password baru" aria-label="Password baru untuk <?= e((string) $op['user']) ?>" style="max-width:150px">
-                          <button class="btn btn-ghost btn-sm" type="submit"><?= icon('lock', 13) ?> Atur</button>
-                        </div>
-                      </form>
-                      <div style="display:flex;gap:6px;flex-wrap:wrap">
-                        <form method="post" action="admin.php?tab=pengaturan#operator" style="margin:0">
-                          <?= csrf_field() ?>
-                          <input type="hidden" name="aksi" value="op_aktif">
-                          <input type="hidden" name="id" value="<?= e($opId) ?>">
-                          <input type="hidden" name="aktif" value="<?= $opAktif ? '0' : '1' ?>">
-                          <button class="btn btn-ghost btn-sm" type="submit"><?= $opAktif ? 'Nonaktifkan' : 'Aktifkan' ?></button>
-                        </form>
-                        <form method="post" action="admin.php?tab=pengaturan#operator" style="margin:0" onsubmit="return confirm('Hapus akun operator ini?')">
-                          <?= csrf_field() ?>
-                          <input type="hidden" name="aksi" value="op_hapus">
-                          <input type="hidden" name="id" value="<?= e($opId) ?>">
-                          <button class="btn btn-ghost btn-sm" type="submit"><?= icon('trash', 13) ?> Hapus</button>
-                        </form>
-                      </div>
-                    </td>
-                  </tr>
-                <?php endforeach; ?>
-              </tbody>
-            </table>
-          </div>
-        <?php else: ?>
-          <p class="small muted">Belum ada akun operator.</p>
-        <?php endif; ?>
-        <form method="post" action="admin.php?tab=pengaturan#operator" class="adm-form" style="margin-top:14px">
-          <?= csrf_field() ?>
-          <input type="hidden" name="aksi" value="op_tambah">
-          <div class="field">
-            <label for="op_user">Username operator (min. 3 karakter)</label>
-            <input class="input" id="op_user" name="op_user" type="text" required minlength="3" maxlength="40" autocomplete="off" pattern="[A-Za-z0-9._\-]{3,40}">
-          </div>
-          <div class="field">
-            <label for="op_nama">Nama tampilan</label>
-            <input class="input" id="op_nama" name="op_nama" type="text" maxlength="80" autocomplete="off" placeholder="Kosongkan untuk memakai username">
-          </div>
-          <div class="field">
-            <label for="op_pass">Password awal (min. 8 karakter)</label>
-            <input class="input" id="op_pass" name="op_pass" type="password" required minlength="8" autocomplete="new-password">
-          </div>
-          <button class="btn btn-gold btn-sm btn-block" type="submit"><?= icon('plus', 14) ?> Tambah operator</button>
-        </form>
-      </div>
-
       <div class="adm-card">
         <h2>Catatan operasional</h2>
         <ul class="side-list">
@@ -2919,6 +2851,90 @@ foreach ($waAsli as $b) {
         </ul>
       </div>
     </aside>
+  </div>
+
+  <?php $opRows = admin_users(); ?>
+  <div class="adm-card op-card" id="operator">
+    <h2>Akun operator</h2>
+    <p class="sub">Akun pembantu untuk menjalankan situs sehari-hari: produk, pesanan, member, undian, dan WhatsApp. Operator tidak dapat membuka Pengaturan atau SUI PAY, mengubah kredensial, maupun menghapus data.</p>
+
+    <?php if ($opRows): ?>
+      <div class="tbl-wrap">
+        <table class="tbl op-tbl">
+          <thead>
+            <tr><th>Operator</th><th>Status</th><th>Terakhir masuk</th><th class="op-act-h">Tindakan</th></tr>
+          </thead>
+          <tbody>
+            <?php foreach ($opRows as $op): ?>
+              <?php $opId = (string) $op['id']; $opAktif = (string) $op['aktif'] === '1'; $opUser = (string) $op['user']; ?>
+              <tr>
+                <td class="op-who">
+                  <strong><?= e((string) $op['nama']) ?></strong>
+                  <span>@<?= e($opUser) ?></span>
+                </td>
+                <td><?= $opAktif ? '<span class="badge b-aktif">Aktif</span>' : '<span class="badge b-nonaktif">Nonaktif</span>' ?></td>
+                <td class="nowrap small"><?= (string) ($op['login_terakhir'] ?? '') !== '' ? e(tanggal_singkat((string) $op['login_terakhir'])) : '<span class="dim">Belum pernah</span>' ?></td>
+                <td>
+                  <div class="tbl-actions op-actions">
+                    <details class="op-sandi">
+                      <summary class="btn btn-ghost btn-sm"><?= icon('lock', 13) ?> Atur sandi</summary>
+                      <form method="post" action="admin.php?tab=pengaturan#operator" class="op-sandi-form">
+                        <?= csrf_field() ?>
+                        <input type="hidden" name="aksi" value="op_sandi">
+                        <input type="hidden" name="id" value="<?= e($opId) ?>">
+                        <input class="input" name="op_pass" type="password" required minlength="8" autocomplete="new-password" placeholder="Password baru (min. 8)" aria-label="Password baru untuk <?= e($opUser) ?>">
+                        <button class="btn btn-gold btn-sm" type="submit">Simpan</button>
+                      </form>
+                    </details>
+                    <form method="post" action="admin.php?tab=pengaturan#operator">
+                      <?= csrf_field() ?>
+                      <input type="hidden" name="aksi" value="op_aktif">
+                      <input type="hidden" name="id" value="<?= e($opId) ?>">
+                      <input type="hidden" name="aktif" value="<?= $opAktif ? '0' : '1' ?>">
+                      <button class="btn btn-ghost btn-sm" type="submit"><?= $opAktif ? 'Nonaktifkan' : 'Aktifkan' ?></button>
+                    </form>
+                    <form method="post" action="admin.php?tab=pengaturan#operator" onsubmit="return confirm('Hapus akun operator <?= e($opUser) ?>?')">
+                      <?= csrf_field() ?>
+                      <input type="hidden" name="aksi" value="op_hapus">
+                      <input type="hidden" name="id" value="<?= e($opId) ?>">
+                      <button class="btn btn-danger btn-sm" type="submit" title="Hapus akun" aria-label="Hapus akun <?= e($opUser) ?>"><?= icon('trash', 13) ?></button>
+                    </form>
+                  </div>
+                </td>
+              </tr>
+            <?php endforeach; ?>
+          </tbody>
+        </table>
+      </div>
+    <?php else: ?>
+      <p class="small muted" style="margin:0">Belum ada akun operator. Tambahkan lewat formulir di bawah.</p>
+    <?php endif; ?>
+
+    <form method="post" action="admin.php?tab=pengaturan#operator" class="adm-form op-form">
+      <?= csrf_field() ?>
+      <input type="hidden" name="aksi" value="op_tambah">
+      <h3 class="op-form-title"><?= icon('plus', 14) ?> Tambah operator baru</h3>
+      <div class="op-form-grid">
+        <div class="field">
+          <label for="op_user">Username</label>
+          <input class="input" id="op_user" name="op_user" type="text" required minlength="3" maxlength="40" autocomplete="off" pattern="[A-Za-z0-9._\-]{3,40}" placeholder="mis. budi">
+          <span class="hint">3–40 karakter: huruf, angka, titik, garis bawah, tanda hubung.</span>
+        </div>
+        <div class="field">
+          <label for="op_nama">Nama tampilan</label>
+          <input class="input" id="op_nama" name="op_nama" type="text" maxlength="80" autocomplete="off" placeholder="Opsional">
+          <span class="hint">Kosongkan untuk memakai username.</span>
+        </div>
+        <div class="field">
+          <label for="op_pass">Password awal</label>
+          <input class="input" id="op_pass" name="op_pass" type="password" required minlength="8" autocomplete="new-password" placeholder="Minimal 8 karakter">
+          <span class="hint">Sampaikan ke operator lewat jalur aman.</span>
+        </div>
+        <div class="field op-submit">
+          <button class="btn btn-gold" type="submit"><?= icon('plus', 14) ?> Tambah operator</button>
+        </div>
+      </div>
+    </form>
   </div>
 <?php endif; ?>
 
