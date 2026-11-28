@@ -474,6 +474,18 @@ if (!$logged) {
                 redirect('admin.php?tab=wa');
             }
             $dev = fonnte_perangkat();
+            // Simpan cuplikan terakhir agar kartu status bisa menampilkannya tanpa
+            // memanggil API setiap kali halaman dibuka.
+            settings_set(['wa_perangkat' => (string) json_encode([
+                'at'          => time(),
+                'ok'          => !empty($dev['ok']),
+                'terhubung'   => !empty($dev['terhubung']),
+                'perangkat'   => (string) $dev['perangkat'],
+                'paket'       => (string) $dev['paket'],
+                'kuota'       => $dev['kuota'],
+                'kedaluwarsa' => (string) $dev['kedaluwarsa'],
+                'error'       => (string) $dev['error'],
+            ], JSON_UNESCAPED_UNICODE)]);
             if (!empty($dev['ok'])) {
                 flash_set(!empty($dev['terhubung']) ? 'ok' : 'bad',
                     'Perangkat ' . ($dev['perangkat'] !== '' ? $dev['perangkat'] : '-')
@@ -2444,6 +2456,12 @@ foreach ($waAsli as $b) {
       unset($_SESSION['wa_qr']);
       $qrSesi = null;
   }
+
+  // Cuplikan status perangkat terakhir (dari tombol "Cek status perangkat").
+  $devCache = json_decode((string) settings_get('wa_perangkat'), true);
+  if (!is_array($devCache) || empty($devCache['at'])) {
+      $devCache = null;
+  }
   ?>
   <div class="kpi-grid">
     <div class="kpi<?= fonnte_siap() ? '' : ' k-warn' ?>">
@@ -2468,10 +2486,57 @@ foreach ($waAsli as $b) {
     </div>
   </div>
 
+  <?php if ($devCache !== null && empty($devCache['terhubung'])): ?>
+    <div class="note is-warn wa-alert">
+      <?= icon('phone', 16) ?>
+      <div>
+        <p><strong>Perangkat WhatsApp terputus.</strong> Pesan OTP dan notifikasi tidak akan terkirim sampai perangkat ditautkan kembali.</p>
+        <p><a class="btn btn-gold btn-sm" href="admin.php?tab=wa#tautkan"><?= icon('lock', 14) ?> Tautkan perangkat</a></p>
+      </div>
+    </div>
+  <?php endif; ?>
+
   <div class="adm-card">
     <h2>Status gateway</h2>
-    <p class="sub">Periksa perangkat WhatsApp yang terhubung ke akun Tristan. Bila statusnya terputus, pesan OTP dan notifikasi tidak akan terkirim.</p>
-    <div class="adm-actions" style="gap:10px;flex-wrap:wrap">
+    <p class="sub">Perangkat WhatsApp yang dipakai mengirim OTP dan notifikasi transaksi.</p>
+
+    <div class="wa-status">
+      <?php if ($devCache === null): ?>
+        <div class="wa-state">
+          <span class="badge b-nonaktif">Belum diperiksa</span>
+          <div>
+            <strong>Status perangkat belum diketahui</strong>
+            <span class="small dim">Tekan “Cek status perangkat” untuk membaca nomor, paket, dan sisa kuota.</span>
+          </div>
+        </div>
+      <?php else: ?>
+        <?php
+        $waKet = [];
+        if ((string) ($devCache['paket'] ?? '') !== '') {
+            $waKet[] = 'paket ' . (string) $devCache['paket'];
+        }
+        if (isset($devCache['kuota']) && $devCache['kuota'] !== null) {
+            $waKet[] = 'sisa kuota ' . num((int) $devCache['kuota']);
+        }
+        if ((string) ($devCache['kedaluwarsa'] ?? '') !== '') {
+            $waKet[] = 'berlaku sampai ' . (string) $devCache['kedaluwarsa'];
+        }
+        ?>
+        <div class="wa-state">
+          <span class="badge <?= !empty($devCache['terhubung']) ? 'b-aktif' : 'b-ditolak' ?>"><?= !empty($devCache['terhubung']) ? 'Terhubung' : 'Terputus' ?></span>
+          <div>
+            <strong><?= e((string) ($devCache['perangkat'] ?? '') !== '' ? '+' . (string) $devCache['perangkat'] : 'Nomor belum terbaca') ?></strong>
+            <span class="small dim"><?= e($waKet ? implode(' · ', $waKet) : 'Belum ada keterangan paket.') ?></span>
+          </div>
+        </div>
+        <span class="small dim">Diperiksa <?= e(tanggal_singkat(date('Y-m-d H:i:s', (int) $devCache['at']))) ?></span>
+      <?php endif; ?>
+    </div>
+    <?php if ($devCache !== null && (string) ($devCache['error'] ?? '') !== ''): ?>
+      <p class="small" style="color:#FCA5A5;margin:0 0 12px">Pemeriksaan terakhir gagal: <?= e((string) $devCache['error']) ?></p>
+    <?php endif; ?>
+
+    <div class="wa-tools">
       <form method="post" action="admin.php?tab=wa">
         <?= csrf_field() ?>
         <input type="hidden" name="aksi" value="wa_cek">
@@ -2480,12 +2545,12 @@ foreach ($waAsli as $b) {
       <form method="post" action="admin.php?tab=wa">
         <?= csrf_field() ?>
         <input type="hidden" name="aksi" value="notif_proses">
-        <button class="btn btn-ghost btn-sm" type="submit"<?= notif_aktif() ? '' : ' disabled' ?>><?= icon('arrow', 14) ?> Kirim antrean sekarang</button>
+        <button class="btn btn-ghost btn-sm" type="submit"<?= notif_aktif() ? '' : ' disabled' ?>><?= icon('arrow', 14) ?> Kirim antrean<?= $waAntri > 0 ? ' (' . num($waAntri) . ')' : '' ?></button>
       </form>
-      <form method="post" action="admin.php?tab=wa" style="display:flex;gap:8px;align-items:flex-end">
+      <form method="post" action="admin.php?tab=wa" class="wa-tes">
         <?= csrf_field() ?>
         <input type="hidden" name="aksi" value="wa_tes">
-        <input class="input" name="tes_wa" type="text" value="<?= e(site_wa()) ?>" placeholder="08xxxxxxxxxx" inputmode="numeric" aria-label="Nomor uji" style="max-width:180px">
+        <input class="input" name="tes_wa" type="text" value="<?= e(site_wa()) ?>" placeholder="08xxxxxxxxxx" inputmode="numeric" aria-label="Nomor uji">
         <button class="btn btn-ghost btn-sm" type="submit"<?= fonnte_siap() ? '' : ' disabled' ?>><?= icon('phone', 14) ?> Kirim pesan uji</button>
       </form>
     </div>
@@ -2494,44 +2559,49 @@ foreach ($waAsli as $b) {
   <div class="adm-card" id="tautkan">
     <h2>Tautkan nomor WhatsApp</h2>
     <p class="sub">Perangkat yang memakai token di atas harus tertaut ke WhatsApp di ponsel agar OTP dan notifikasi bisa dikirim. Penautan dilakukan dari panel ini — tanpa membuka dashboard Tristan.</p>
-    <ol class="small" style="margin:0 0 14px 18px;line-height:1.85">
+    <ol class="wa-steps">
       <li>Buka <strong>WhatsApp</strong> di ponsel → <strong>Perangkat tertaut</strong> → <strong>Tautkan perangkat</strong>.</li>
       <li>Pindai QR di bawah, atau pilih <em>Tautkan dengan nomor telepon</em> lalu masukkan kode penautan.</li>
       <li>Setelah tertaut, tekan <strong>Cek status perangkat</strong> di kartu Status gateway untuk memastikan.</li>
     </ol>
 
     <?php if ($qrSesi): ?>
-      <div style="display:flex;gap:18px;flex-wrap:wrap;align-items:flex-start;margin-bottom:14px">
+      <div class="wa-qr">
         <?php if ((string) ($qrSesi['qr'] ?? '') !== ''): ?>
-          <img src="data:image/png;base64,<?= e((string) $qrSesi['qr']) ?>" alt="QR penautan WhatsApp" width="220" height="220" style="background:#fff;padding:12px;border-radius:14px;display:block">
-        <?php endif; ?>
-        <?php if ((string) ($qrSesi['kode'] ?? '') !== ''): ?>
-          <div>
-            <p class="small" style="margin:0 0 6px">Kode penautan — masukkan di WhatsApp → Perangkat tertaut → Tautkan dengan nomor telepon:</p>
-            <p style="font-size:28px;letter-spacing:.16em;font-weight:600;margin:0"><?= e((string) $qrSesi['kode']) ?></p>
+          <div class="wa-qr-img">
+            <img src="data:image/png;base64,<?= e((string) $qrSesi['qr']) ?>" alt="QR penautan WhatsApp" width="200" height="200">
           </div>
         <?php endif; ?>
+        <div class="wa-qr-side">
+          <?php if ((string) ($qrSesi['kode'] ?? '') !== ''): ?>
+            <span class="hint">Kode penautan</span>
+            <p class="wa-code"><?= e((string) $qrSesi['kode']) ?></p>
+            <p class="small">Masukkan di WhatsApp → Perangkat tertaut → <em>Tautkan dengan nomor telepon</em>.</p>
+          <?php else: ?>
+            <p class="small">Pindai QR di samping dari WhatsApp → Perangkat tertaut → Tautkan perangkat.</p>
+          <?php endif; ?>
+          <p class="small muted" style="margin-top:10px">QR hanya berlaku sebentar. Bila kedaluwarsa atau gagal dipindai, minta QR baru.</p>
+          <form method="post" action="admin.php?tab=wa#tautkan" style="margin-top:10px">
+            <?= csrf_field() ?>
+            <input type="hidden" name="aksi" value="wa_qr_tutup">
+            <button class="btn btn-ghost btn-sm" type="submit"><?= icon('close', 14) ?> Tutup tampilan QR</button>
+          </form>
+        </div>
       </div>
-      <p class="small muted" style="margin:0 0 10px">QR hanya berlaku sebentar. Bila kedaluwarsa atau gagal dipindai, minta QR baru.</p>
-      <form method="post" action="admin.php?tab=wa#tautkan" style="margin-bottom:12px">
-        <?= csrf_field() ?>
-        <input type="hidden" name="aksi" value="wa_qr_tutup">
-        <button class="btn btn-ghost btn-sm" type="submit"><?= icon('close', 14) ?> Tutup tampilan QR</button>
-      </form>
     <?php endif; ?>
 
-    <div class="adm-actions" style="gap:10px;flex-wrap:wrap;margin-top:0">
+    <div class="wa-tools">
       <form method="post" action="admin.php?tab=wa#tautkan">
         <?= csrf_field() ?>
         <input type="hidden" name="aksi" value="wa_qr">
         <input type="hidden" name="jenis" value="qr">
         <button class="btn btn-gold btn-sm" type="submit"<?= fonnte_siap() ? '' : ' disabled' ?>><?= icon('phone', 14) ?> Tampilkan QR penautan</button>
       </form>
-      <form method="post" action="admin.php?tab=wa#tautkan" style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap">
+      <form method="post" action="admin.php?tab=wa#tautkan" class="wa-tes">
         <?= csrf_field() ?>
         <input type="hidden" name="aksi" value="wa_qr">
         <input type="hidden" name="jenis" value="code">
-        <input class="input" name="qr_wa" type="text" value="<?= e(site_wa()) ?>" placeholder="08xxxxxxxxxx" inputmode="numeric" aria-label="Nomor WhatsApp untuk kode penautan" style="max-width:180px">
+        <input class="input" name="qr_wa" type="text" value="<?= e(site_wa()) ?>" placeholder="08xxxxxxxxxx" inputmode="numeric" aria-label="Nomor WhatsApp untuk kode penautan">
         <button class="btn btn-line btn-sm" type="submit"<?= fonnte_siap() ? '' : ' disabled' ?>><?= icon('lock', 14) ?> Minta kode penautan</button>
       </form>
     </div>
@@ -2587,14 +2657,20 @@ foreach ($waAsli as $b) {
     <form method="post" action="admin.php?tab=wa" class="adm-form">
       <?= csrf_field() ?>
       <input type="hidden" name="aksi" value="set_tpl">
-      <div class="form-grid">
+      <div class="tpl-list">
         <?php foreach (TPL_INFO as $kunci => $info): ?>
-          <div class="field col-2">
-            <label for="tpl_<?= e($kunci) ?>"><?= e($info['label']) ?></label>
-            <span class="hint" style="margin-bottom:6px"><?= e($info['ket']) ?></span>
-            <textarea class="textarea" id="tpl_<?= e($kunci) ?>" name="tpl[<?= e($kunci) ?>]" rows="6" spellcheck="false"><?= e(tpl_teks((string) $kunci)) ?></textarea>
-            <span class="hint">Penanda tersedia: <?php foreach ($info['pakai'] as $p): ?><code>{<?= e($p) ?>}</code> <?php endforeach; ?>· <code>{situs}</code></span>
-          </div>
+          <?php $tplKustom = trim(settings_get('tpl_' . $kunci)) !== ''; ?>
+          <details class="tpl-item">
+            <summary>
+              <span class="tpl-name"><?= e($info['label']) ?></span>
+              <span class="badge <?= $tplKustom ? 'b-aktif' : 'b-nonaktif' ?>"><?= $tplKustom ? 'Kustom' : 'Bawaan' ?></span>
+            </summary>
+            <div class="tpl-body">
+              <span class="hint"><?= e($info['ket']) ?></span>
+              <textarea class="textarea" id="tpl_<?= e($kunci) ?>" name="tpl[<?= e($kunci) ?>]" rows="5" spellcheck="false"><?= e(tpl_teks((string) $kunci)) ?></textarea>
+              <span class="hint">Penanda tersedia: <?php foreach ($info['pakai'] as $p): ?><code>{<?= e($p) ?>}</code> <?php endforeach; ?>· <code>{situs}</code></span>
+            </div>
+          </details>
         <?php endforeach; ?>
       </div>
       <div class="adm-actions">

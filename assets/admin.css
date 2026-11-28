@@ -302,6 +302,81 @@ body.p-admin { background: var(--ink-950); }
   .op-submit .btn { width: auto; }
 }
 
+/* ---------------- WhatsApp ---------------- */
+
+.wa-alert { margin-bottom: 18px; align-items: flex-start; }
+.wa-alert .btn { margin-top: 2px; }
+
+.wa-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 14px 16px;
+  border: 1px solid var(--line-2);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, .02);
+  margin-bottom: 14px;
+}
+.wa-state { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.wa-state strong { display: block; font-size: 13.5px; font-weight: 600; color: #fff; letter-spacing: .01em; }
+
+.wa-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.wa-tools form { margin: 0; }
+.wa-tes { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.wa-tes .input { max-width: 170px; }
+
+.wa-steps { margin: 0 0 16px; padding-left: 18px; font-size: 12.5px; line-height: 1.8; color: var(--muted); }
+.wa-steps li { margin-bottom: 2px; }
+
+.wa-qr {
+  display: flex;
+  gap: 20px;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  padding: 16px;
+  border: 1px solid var(--line-2);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, .02);
+  margin-bottom: 14px;
+}
+.wa-qr-img { background: #fff; padding: 12px; border-radius: 14px; line-height: 0; }
+.wa-qr-img img { display: block; width: 200px; height: 200px; }
+.wa-qr-side { flex: 1 1 240px; min-width: 0; }
+.wa-qr-side .hint { display: block; }
+.wa-qr-side p { margin: 0; }
+.wa-code {
+  font-size: 30px;
+  letter-spacing: .18em;
+  font-weight: 600;
+  color: var(--gold-l);
+  margin: 2px 0 8px !important;
+  font-variant-numeric: tabular-nums;
+}
+
+.tpl-list { display: grid; gap: 10px; }
+.tpl-item { border: 1px solid var(--line-2); border-radius: 10px; background: rgba(255, 255, 255, .02); }
+.tpl-item > summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  cursor: pointer;
+  list-style: none;
+  font-size: 13px;
+  font-weight: 600;
+  color: #fff;
+}
+.tpl-item > summary::-webkit-details-marker { display: none; }
+.tpl-item > summary::before { content: "+"; color: var(--gold); width: 11px; font-weight: 600; }
+.tpl-item[open] > summary::before { content: "−"; }
+.tpl-item > summary .badge { margin-left: auto; }
+.tpl-body { padding: 0 14px 14px; }
+.tpl-body .hint { display: block; margin-bottom: 8px; }
+.tpl-body .textarea { width: 100%; }
+.tpl-body .hint:last-child { margin: 8px 0 0; }
+
 /* ---------------- responsif ---------------- */
 
 @media (max-width: 1100px) {
