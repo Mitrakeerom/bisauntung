@@ -1553,6 +1553,8 @@ foreach ($waAsli as $b) {
   }
   $sliderSet = slider_setelan();
   ?>
+  <?php $sponOwner = admin_level() === LEVEL_OWNER; ?>
+  <?php if ($sponOwner): ?>
   <div class="adm-card">
     <h2>Pengaturan slider</h2>
     <p class="sub">Slider sponsor tampil di bagian paling atas beranda — desktop dan HP. Setiap sponsor punya halaman profil sendiri.</p>
@@ -1583,6 +1585,12 @@ foreach ($waAsli as $b) {
       </div>
     </form>
   </div>
+  <?php else: ?>
+  <div class="adm-card">
+    <h2>Pengaturan slider</h2>
+    <p class="sub" style="margin:0">Jeda, judul, dan sakelar tampil slider diatur oleh pemilik. Anda tetap dapat menambah, mengubah, mengurutkan, menyembunyikan, dan menghapus sponsor di bawah ini.</p>
+  </div>
+  <?php endif; ?>
 
   <div class="adm-card">
     <div class="row-between" style="margin-bottom:16px">

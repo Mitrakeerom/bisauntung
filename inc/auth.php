@@ -43,10 +43,14 @@ const AKSI_OPERATOR = [
     'wa_ulang',
     'wa_qr',
     'wa_qr_tutup',
+    'sponsor_save',
+    'sponsor_hapus',
+    'sponsor_aktif',
+    'sponsor_geser',
 ];
 
 /** Tab panel yang boleh dibuka akun operator. */
-const TAB_OPERATOR = ['ringkasan', 'produk', 'pesanan', 'member', 'undian', 'wa'];
+const TAB_OPERATOR = ['ringkasan', 'produk', 'slider', 'pesanan', 'member', 'undian', 'wa'];
 
 function admin_username(): string
 {
