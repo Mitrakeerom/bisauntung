@@ -61,16 +61,34 @@ $page_desc  = SITE_DESC;
 require __DIR__ . '/inc/header.php';
 ?>
 <script type="application/ld+json">
+<?php $seoRoot = rtrim(situs_url(), '/'); ?>
 <?= json_encode([
-    '@context'    => 'https://schema.org',
-    '@type'       => 'WebSite',
-    'name'        => SITE_NAME . ' — ' . SITE_SUB,
-    'description' => SITE_DESC,
-    'inLanguage'  => 'id',
-    'publisher'   => [
-        '@type' => 'Organization',
-        'name'  => site_penyelenggara(),
-        'email' => site_email(),
+    '@context' => 'https://schema.org',
+    '@graph'   => [
+        [
+            '@type'            => 'WebSite',
+            '@id'              => $seoRoot . '/#website',
+            'url'              => $seoRoot . '/',
+            'name'             => SITE_NAME . ' — ' . SITE_SUB,
+            'description'      => SITE_DESC,
+            'inLanguage'       => 'id',
+            'publisher'        => ['@id' => $seoRoot . '/#organization'],
+            'potentialAction'  => [
+                '@type'       => 'SearchAction',
+                'target'      => [
+                    '@type'       => 'EntryPoint',
+                    'urlTemplate' => $seoRoot . '/katalog.php?q={search_term_string}',
+                ],
+                'query-input' => 'required name=search_term_string',
+            ],
+        ],
+        [
+            '@type' => 'Organization',
+            '@id'   => $seoRoot . '/#organization',
+            'name'  => site_penyelenggara(),
+            'url'   => $seoRoot . '/',
+            'email' => site_email(),
+        ],
     ],
 ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT) ?>
 </script>

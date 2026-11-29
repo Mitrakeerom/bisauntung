@@ -29,6 +29,9 @@ if ($satu) {
     $page       = 'sponsor';
     $page_title = $satu['nama'] . ' — Sponsor ' . SITE_NAME;
     $page_desc  = cut((string) ($satu['teks'] !== '' ? $satu['teks'] : $satu['deskripsi']), 160);
+    if (img_valid((string) $satu['gambar'])) {
+        $og_image = img_src((string) $satu['gambar']);
+    }
 } else {
     $page       = 'sponsor';
     $page_title = 'Sponsor & mitra — ' . SITE_NAME;
@@ -37,6 +40,51 @@ if ($satu) {
 
 require __DIR__ . '/inc/header.php';
 ?>
+
+<?php if ($satu): ?>
+<script type="application/ld+json">
+<?php
+$sponLd = array_filter([
+    '@context'    => 'https://schema.org',
+    '@type'       => 'Organization',
+    'name'        => (string) $satu['nama'],
+    'url'         => $canonical,
+    'description' => cut(trim((string) ($satu['deskripsi'] !== '' ? $satu['deskripsi'] : $satu['teks'])), 300),
+    'logo'        => img_valid((string) $satu['gambar'])
+        ? ['@type' => 'ImageObject', 'url' => url_absolut(img_src((string) $satu['gambar']))]
+        : null,
+    'sameAs'      => sponsor_tautan_valid((string) $satu['tautan']) && preg_match('#^https?://#i', (string) $satu['tautan'])
+        ? (string) $satu['tautan']
+        : null,
+], static fn($v): bool => $v !== null && $v !== '');
+?>
+<?= json_encode($sponLd, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT) ?>
+</script>
+<script type="application/ld+json">
+<?= json_encode([
+    '@context'        => 'https://schema.org',
+    '@type'           => 'BreadcrumbList',
+    'itemListElement' => [
+        ['@type' => 'ListItem', 'position' => 1, 'name' => 'Beranda', 'item' => url_absolut('index.php')],
+        ['@type' => 'ListItem', 'position' => 2, 'name' => 'Sponsor & mitra', 'item' => url_absolut('sponsor.php')],
+        ['@type' => 'ListItem', 'position' => 3, 'name' => (string) $satu['nama']],
+    ],
+], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT) ?>
+</script>
+<?php elseif ($daftar): ?>
+<script type="application/ld+json">
+<?= json_encode([
+    '@context'        => 'https://schema.org',
+    '@type'           => 'ItemList',
+    'itemListElement' => array_map(static fn(array $s, int $i): array => [
+        '@type'    => 'ListItem',
+        'position' => $i + 1,
+        'url'      => url_absolut(sponsor_url($s)),
+        'name'     => (string) $s['nama'],
+    ], $daftar, array_keys($daftar)),
+], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT) ?>
+</script>
+<?php endif; ?>
 
 <?php if (!$satu): ?>
   <?= page_head('Sponsor & mitra', 'Didukung oleh sponsor kami', 'Terima kasih kepada para mitra yang ikut mendukung program kupon berhadiah ' . SITE_NAME . '.') ?>

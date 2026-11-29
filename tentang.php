@@ -28,15 +28,29 @@ $FAQ = [
 require __DIR__ . '/inc/header.php';
 ?>
 <script type="application/ld+json">
-<?= json_encode([
-    '@context' => 'https://schema.org',
-    '@type'    => 'Organization',
-    'name'     => site_penyelenggara(),
-    'description' => site_izin_note(),
-    'email'    => site_email(),
-    'telephone'=> site_wa_display(),
-    'address'  => site_kantor() !== '' ? ['@type' => 'PostalAddress', 'streetAddress' => site_kantor()] : null,
+<?php
+$orgLd = array_filter([
+    '@context'   => 'https://schema.org',
+    '@type'      => 'Organization',
+    'name'       => site_penyelenggara(),
+    'description'=> site_izin_note(),
+    'email'      => site_email(),
+    'telephone'  => site_wa_display(),
+    'address'    => site_kantor() !== '' ? ['@type' => 'PostalAddress', 'streetAddress' => site_kantor()] : null,
     'identifier' => site_nib() !== '' ? ['@type' => 'PropertyValue', 'propertyID' => 'NIB', 'value' => site_nib()] : null,
+], static fn($v): bool => $v !== null && $v !== '');
+?>
+<?= json_encode($orgLd, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT) ?>
+</script>
+<script type="application/ld+json">
+<?= json_encode([
+    '@context'   => 'https://schema.org',
+    '@type'      => 'FAQPage',
+    'mainEntity' => array_map(static fn(array $f): array => [
+        '@type'          => 'Question',
+        'name'           => $f[0],
+        'acceptedAnswer' => ['@type' => 'Answer', 'text' => $f[1]],
+    ], $FAQ),
 ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT) ?>
 </script>
 

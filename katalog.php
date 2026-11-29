@@ -23,6 +23,22 @@ $page_desc  = 'Daftar produk premium yang dijual dengan sistem kupon di BisaUntu
 require __DIR__ . '/inc/header.php';
 ?>
 
+<?php if ($halaman): ?>
+<script type="application/ld+json">
+<?= json_encode([
+    '@context'        => 'https://schema.org',
+    '@type'           => 'ItemList',
+    'name'            => 'Produk kupon ' . SITE_NAME,
+    'itemListElement' => array_map(static fn(array $p, int $i): array => [
+        '@type'    => 'ListItem',
+        'position' => $i + 1,
+        'url'      => url_absolut('produk.php?p=' . rawurlencode((string) $p['slug'])),
+        'name'     => (string) $p['nama'],
+    ], $halaman, array_keys($halaman)),
+], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT) ?>
+</script>
+<?php endif; ?>
+
 <?= page_head('Katalog', 'Produk & kupon yang dibuka', 'Setiap produk dibagi menjadi beberapa kupon dengan harga tetap per kupon. Satu kupon memegang satu nomor undian; begitu kupon habis, produk ditutup dan diundi.') ?>
 
 <section class="sec sec-tight" id="katalog">

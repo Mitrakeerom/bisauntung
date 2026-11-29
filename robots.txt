@@ -1,0 +1,21 @@
+# BisaUntung.com — aturan perayap mesin pencari
+User-agent: *
+Allow: /
+
+# Halaman internal / bukan konten publik
+Disallow: /admin.php
+Disallow: /bayar.php
+Disallow: /lacak.php
+Disallow: /otp.php
+Disallow: /pesan.php
+Disallow: /tahan.php
+Disallow: /cron.php
+Disallow: /suipay-callback.php
+Disallow: /tools/
+Disallow: /data/
+Disallow: /inc/
+
+# Hasil pencarian internal tidak perlu dirayapi
+Disallow: /katalog.php?q=
+
+Sitemap: https://bisauntung.com/sitemap.php

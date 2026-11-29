@@ -32,11 +32,76 @@ $m_pesanan = count((array) ($_SESSION['pesanan'] ?? []));
 <title><?= e($page_title) ?></title>
 <meta name="description" content="<?= e($page_desc) ?>">
 <meta name="theme-color" content="#EE4D2D">
-<?php if (!empty($noindex)): ?><meta name="robots" content="noindex, nofollow"><?php endif; ?>
+<?php
+/* ---------------- SEO: canonical, Open Graph, robots ---------------- */
+// $canonical / $og_image boleh diisi halaman sebelum include ini.
+$seo_script = basename(str_replace('\\', '/', (string) ($_SERVER['SCRIPT_NAME'] ?? 'index.php')));
+$seo_base   = rtrim(situs_url(), '/');
+$seo_qs     = [];
+switch ($seo_script) {
+    case 'index.php':
+        $seo_url = $seo_base . '/';
+        break;
+    case 'katalog.php':
+        // Hasil pencarian tidak perlu masuk indeks; filter kategori/keadaan tetap.
+        if (trim((string) ($_GET['q'] ?? '')) !== '') {
+            $noindex = true;
+        }
+        if (!empty($_GET['kategori'])) {
+            $seo_qs['kategori'] = (string) $_GET['kategori'];
+        }
+        if (!empty($_GET['keadaan'])) {
+            $seo_qs['keadaan'] = (string) $_GET['keadaan'];
+        }
+        $seo_pg = (int) ($_GET['page'] ?? 1);
+        if ($seo_pg > 1) {
+            $seo_qs['page'] = $seo_pg;
+        }
+        $seo_url = $seo_base . '/katalog.php' . ($seo_qs ? '?' . http_build_query($seo_qs) : '');
+        break;
+    case 'produk.php':
+        if (!empty($_GET['p'])) {
+            $seo_qs['p'] = (string) $_GET['p'];
+        }
+        $seo_url = $seo_base . '/produk.php' . ($seo_qs ? '?' . http_build_query($seo_qs) : '');
+        break;
+    case 'sponsor.php':
+        if (!empty($_GET['s'])) {
+            $seo_qs['s'] = (string) $_GET['s'];
+        }
+        $seo_url = $seo_base . '/sponsor.php' . ($seo_qs ? '?' . http_build_query($seo_qs) : '');
+        break;
+    case 'pemenang.php':
+        $seo_pg = (int) ($_GET['page'] ?? 1);
+        if ($seo_pg > 1) {
+            $seo_qs['page'] = $seo_pg;
+        }
+        $seo_url = $seo_base . '/pemenang.php' . ($seo_qs ? '?' . http_build_query($seo_qs) : '');
+        break;
+    default:
+        $seo_url = $seo_base . '/' . $seo_script;
+}
+$canonical = trim((string) ($canonical ?? '')) !== '' ? trim((string) $canonical) : $seo_url;
+$og_image  = trim((string) ($og_image ?? '')) !== ''
+    ? url_absolut((string) $og_image)
+    : url_absolut('assets/img/og-cover.png');
+?>
+<title><?= e($page_title) ?></title>
+<meta name="description" content="<?= e($page_desc) ?>">
+<meta name="robots" content="<?= !empty($noindex) ? 'noindex, nofollow' : 'index, follow, max-image-preview:large' ?>">
+<link rel="canonical" href="<?= e($canonical) ?>">
 <meta property="og:type" content="website">
+<meta property="og:locale" content="id_ID">
+<meta property="og:site_name" content="<?= e(SITE_NAME) ?>">
 <meta property="og:title" content="<?= e($page_title) ?>">
 <meta property="og:description" content="<?= e($page_desc) ?>">
-<meta property="og:site_name" content="<?= e(SITE_NAME) ?>">
+<meta property="og:url" content="<?= e($canonical) ?>">
+<meta property="og:image" content="<?= e($og_image) ?>">
+<meta property="og:image:alt" content="<?= e($page_title) ?>">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="<?= e($page_title) ?>">
+<meta name="twitter:description" content="<?= e($page_desc) ?>">
+<meta name="twitter:image" content="<?= e($og_image) ?>">
 <link rel="icon" href="assets/img/logo.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="assets/img/logo.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
