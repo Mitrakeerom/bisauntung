@@ -12,7 +12,7 @@
 declare(strict_types=1);
 
 const DB_CONFIG_FILE    = __DIR__ . '/db.local.php';
-const DB_SCHEMA_VERSION = '4';
+const DB_SCHEMA_VERSION = '5';
 
 function db_config(): array
 {
@@ -345,6 +345,24 @@ function db_schema(): array
             `dibuat` DATETIME NOT NULL,
             PRIMARY KEY (`id`),
             UNIQUE KEY `user` (`user`)
+        )' . $opt,
+        // Sponsor: slide beranda + halaman profil (sponsor.php?s=slug).
+        'sponsor' => 'CREATE TABLE IF NOT EXISTS ' . t('sponsor') . ' (
+            `id` VARCHAR(24) NOT NULL,
+            `urutan` INT NOT NULL DEFAULT 0,
+            `slug` VARCHAR(191) NOT NULL,
+            `nama` VARCHAR(120) NOT NULL,
+            `teks` VARCHAR(255) NOT NULL DEFAULT \'\',
+            `deskripsi` MEDIUMTEXT NOT NULL,
+            `gambar` VARCHAR(1000) NOT NULL DEFAULT \'\',
+            `tautan` VARCHAR(500) NOT NULL DEFAULT \'\',
+            `aktif` TINYINT(1) NOT NULL DEFAULT 1,
+            `created_at` DATETIME NOT NULL,
+            `updated_at` DATETIME NOT NULL,
+            PRIMARY KEY (`id`),
+            UNIQUE KEY `slug` (`slug`),
+            KEY `urutan` (`urutan`),
+            KEY `aktif` (`aktif`)
         )' . $opt,
     ];
 }

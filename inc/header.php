@@ -49,6 +49,8 @@ $m_pesanan = count((array) ($_SESSION['pesanan'] ?? []));
 <link rel="stylesheet" href="assets/promo.css?v=<?= $promo_v ?>">
 <?php $hm_v = (int) @filemtime(__DIR__ . '/../assets/home-shopee.css'); ?>
 <link rel="stylesheet" href="assets/home-shopee.css?v=<?= $hm_v ?>">
+<?php $spon_v = (int) @filemtime(__DIR__ . '/../assets/sponsor.css'); ?>
+<link rel="stylesheet" href="assets/sponsor.css?v=<?= $spon_v ?>">
 </head>
 <body class="p-<?= e($page) ?>">
 

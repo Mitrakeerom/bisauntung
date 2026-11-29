@@ -13,7 +13,7 @@ $tab    = (string) ($_GET['tab'] ?? 'ringkasan');
 $aksi   = (string) ($_POST['aksi'] ?? '');
 $lihat  = (string) ($_GET['aksi'] ?? '');
 
-if (!in_array($tab, ['ringkasan', 'produk', 'pesanan', 'member', 'undian', 'wa', 'suipay', 'pengaturan'], true)) {
+if (!in_array($tab, ['ringkasan', 'produk', 'slider', 'pesanan', 'member', 'undian', 'wa', 'suipay', 'pengaturan'], true)) {
     $tab = 'ringkasan';
 }
 // Sub-halaman menu SUI PAY: ringkasan / penarikan (withdraw) / pengaturan.
@@ -167,6 +167,102 @@ if (!$logged) {
             $res = produk_delete((string) ($_POST['id'] ?? ''));
             flash_set(empty($res['ok']) ? 'bad' : 'ok', empty($res['ok']) ? (string) $res['error'] : 'Produk dihapus.');
             redirect('admin.php?tab=produk');
+
+        case 'sponsor_save':
+            if (!csrf_ok()) {
+                flash_set('bad', 'Sesi formulir kedaluwarsa. Coba lagi.');
+                redirect('admin.php?tab=slider');
+            }
+            $id      = trim((string) ($_POST['id'] ?? ''));
+            $ex      = $id !== '' ? sponsor_get($id) : null;
+            $kembali = $id !== '' ? 'admin.php?tab=slider&aksi=ubah&id=' . rawurlencode($id) : 'admin.php?tab=slider&aksi=tambah';
+
+            $gambar = $ex['gambar'] ?? '';
+            if (!empty($_POST['hapus_gambar'])) {
+                $gambar = '';
+            }
+            if (trim((string) ($_POST['gambar'] ?? '')) !== '') {
+                $gambar = trim((string) $_POST['gambar']);
+            }
+            $file = $_FILES['gambar_upload'] ?? null;
+            if (media_file_selected(is_array($file) ? $file : null)) {
+                $up = media_upload((array) $file);
+                if (empty($up['ok'])) {
+                    flash_set('bad', 'Logo/foto sponsor: ' . (string) ($up['error'] ?? 'gagal diunggah.'));
+                    old_set($_POST);
+                    redirect($kembali . '&err=1');
+                }
+                $gambar = (string) $up['url'];
+            }
+
+            $res = sponsor_save([
+                'nama'      => (string) ($_POST['nama'] ?? ''),
+                'slug'      => (string) ($_POST['slug'] ?? ''),
+                'teks'      => (string) ($_POST['teks'] ?? ''),
+                'deskripsi' => (string) ($_POST['deskripsi'] ?? ''),
+                'gambar'    => $gambar,
+                'tautan'    => (string) ($_POST['tautan'] ?? ''),
+                'urutan'    => (string) ($_POST['urutan'] ?? '0'),
+                'aktif'     => !empty($_POST['aktif']),
+            ], $id);
+            if (empty($res['ok'])) {
+                flash_set('bad', (string) ($res['error'] ?? 'Gagal menyimpan sponsor.'));
+                old_set($_POST);
+                redirect($kembali . '&err=1');
+            }
+            old_clear();
+            log_add('slider', ($id !== '' ? 'Ubah' : 'Tambah') . ' sponsor: ' . $res['row']['nama']);
+            flash_set('ok', 'Sponsor "' . $res['row']['nama'] . '" tersimpan.');
+            redirect('admin.php?tab=slider');
+
+        case 'sponsor_hapus':
+            if (!csrf_ok()) {
+                flash_set('bad', 'Sesi formulir kedaluwarsa.');
+                redirect('admin.php?tab=slider');
+            }
+            $res = sponsor_hapus((string) ($_POST['id'] ?? ''));
+            flash_set(empty($res['ok']) ? 'bad' : 'ok', empty($res['ok']) ? (string) $res['error'] : 'Sponsor dihapus.');
+            redirect('admin.php?tab=slider');
+
+        case 'sponsor_aktif':
+            if (!csrf_ok()) {
+                flash_set('bad', 'Sesi formulir kedaluwarsa.');
+                redirect('admin.php?tab=slider');
+            }
+            $aktif = !empty($_POST['aktif']);
+            $res   = sponsor_set_aktif((string) ($_POST['id'] ?? ''), $aktif);
+            flash_set(empty($res['ok']) ? 'bad' : 'ok', empty($res['ok']) ? (string) $res['error'] : ($aktif ? 'Sponsor ditampilkan di slider.' : 'Sponsor disembunyikan dari slider.'));
+            redirect('admin.php?tab=slider');
+
+        case 'sponsor_geser':
+            if (!csrf_ok()) {
+                flash_set('bad', 'Sesi formulir kedaluwarsa.');
+                redirect('admin.php?tab=slider');
+            }
+            $arah = (int) ($_POST['arah'] ?? 0) < 0 ? -1 : 1;
+            $res  = sponsor_geser((string) ($_POST['id'] ?? ''), $arah);
+            flash_set(empty($res['ok']) ? 'bad' : 'ok', empty($res['ok']) ? (string) $res['error'] : 'Urutan sponsor diperbarui.');
+            redirect('admin.php?tab=slider');
+
+        case 'slider_set':
+            if (!csrf_ok()) {
+                flash_set('bad', 'Sesi formulir kedaluwarsa.');
+                redirect('admin.php?tab=slider');
+            }
+            $interval = (int) ($_POST['slider_interval'] ?? 6);
+            if ($interval < 3 || $interval > 15) {
+                flash_set('bad', 'Jeda antar slide harus antara 3 dan 15 detik.');
+                redirect('admin.php?tab=slider');
+            }
+            settings_set([
+                'slider_aktif'    => !empty($_POST['slider_aktif']) ? '1' : '0',
+                'slider_interval' => (string) $interval,
+                'slider_judul'    => trim((string) ($_POST['slider_judul'] ?? '')),
+                'slider_sub'      => trim((string) ($_POST['slider_sub'] ?? '')),
+            ]);
+            log_add('slider', 'Pengaturan slider sponsor diperbarui');
+            flash_set('ok', 'Pengaturan slider disimpan.');
+            redirect('admin.php?tab=slider');
 
         case 'pesan_status':
             if (!csrf_ok()) {
@@ -887,6 +983,33 @@ if ($tab === 'produk' && in_array($lihat, ['tambah', 'ubah'], true)) {
     }
 }
 
+/* ---------------- sponsor (slider beranda & profil publik) ---------------- */
+$sponsorForm = null;
+if ($tab === 'slider' && in_array($lihat, ['tambah', 'ubah'], true)) {
+    $sponsorForm = [
+        'id' => '', 'slug' => '', 'nama' => '', 'teks' => '', 'deskripsi' => '', 'gambar' => '',
+        'tautan' => '', 'urutan' => count(sponsor_all()) + 1, 'aktif' => true,
+        'created_at' => '', 'updated_at' => '',
+    ];
+    if ($lihat === 'ubah') {
+        $ada = sponsor_get((string) ($_GET['id'] ?? ''));
+        if (!$ada) {
+            flash_set('bad', 'Sponsor tidak ditemukan.');
+            redirect('admin.php?tab=slider');
+        }
+        $sponsorForm = $ada;
+    }
+    // Isian lama setelah validasi gagal.
+    if (isset($_GET['err'])) {
+        foreach (['nama', 'slug', 'teks', 'deskripsi', 'tautan'] as $k) {
+            $sponsorForm[$k] = old_get($k, (string) $sponsorForm[$k]);
+        }
+        $sponsorForm['urutan'] = (int) old_get('urutan', (string) $sponsorForm['urutan']);
+        $sponsorForm['gambar'] = old_get('gambar', (string) $sponsorForm['gambar']);
+        $sponsorForm['aktif']  = !empty($_SESSION['old']['aktif']);
+    }
+}
+
 /* ---------------- pesanan detail ---------------- */
 $pesananDetail = null;
 if ($tab === 'pesanan' && $lihat === 'lihat') {
@@ -900,6 +1023,7 @@ if ($tab === 'pesanan' && $lihat === 'lihat') {
 $menu = [
     ['k' => 'ringkasan',  'label' => 'Ringkasan',      'icon' => 'chart',    'href' => 'admin.php'],
     ['k' => 'produk',     'label' => 'Produk',         'icon' => 'box',      'href' => 'admin.php?tab=produk'],
+    ['k' => 'slider',     'label' => 'Slider sponsor', 'icon' => 'star',     'href' => 'admin.php?tab=slider'],
     ['k' => 'pesanan',    'label' => 'Pesanan',        'icon' => 'cart',     'href' => 'admin.php?tab=pesanan', 'badge' => $st['menunggu']],
     ['k' => 'member',     'label' => 'Member (CRM)',   'icon' => 'user',     'href' => 'admin.php?tab=member', 'badge' => $mStat['followup']],
     ['k' => 'undian',     'label' => 'Undian & pemenang', 'icon' => 'trophy', 'href' => 'admin.php?tab=undian'],
@@ -916,6 +1040,7 @@ if (admin_level() !== LEVEL_OWNER) {
 $judulTab = [
     'ringkasan'  => 'Ringkasan',
     'produk'     => $formProduk ? ($formProduk['id'] !== '' ? 'Ubah produk' : 'Tambah produk') : 'Produk',
+    'slider'     => $sponsorForm ? ($sponsorForm['id'] !== '' ? 'Ubah sponsor' : 'Tambah sponsor') : 'Slider sponsor',
     'pesanan'    => $pesananDetail ? 'Pesanan ' . $pesananDetail['kode'] : 'Pesanan',
     'member'     => $memberDetail ? 'Member: ' . $memberDetail['nama'] : ($memberForm ? 'Tambah member' : 'Member (CRM)'),
     'undian'     => 'Undian & pemenang',
@@ -989,6 +1114,11 @@ foreach ($waAsli as $b) {
       <div class="adm-top-actions">
         <?php if ($tab === 'produk' && !$formProduk): ?>
           <a class="btn btn-gold btn-sm" href="admin.php?tab=produk&aksi=tambah"><?= icon('plus', 14) ?> Produk baru</a>
+        <?php endif; ?>
+        <?php if ($tab === 'slider' && !$sponsorForm): ?>
+          <a class="btn btn-gold btn-sm" href="admin.php?tab=slider&aksi=tambah"><?= icon('plus', 14) ?> Sponsor baru</a>
+        <?php elseif ($tab === 'slider' && $sponsorForm): ?>
+          <a class="btn btn-ghost btn-sm" href="admin.php?tab=slider"><?= icon('back', 14) ?> Daftar sponsor</a>
         <?php endif; ?>
         <?php if ($tab === 'pesanan' && $pesananDetail): ?>
           <a class="btn btn-ghost btn-sm" href="admin.php?tab=pesanan"><?= icon('back', 14) ?> Daftar pesanan</a>
@@ -1407,6 +1537,206 @@ foreach ($waAsli as $b) {
           <p class="adm-note" style="margin-top:12px">Putaran saat ini: #<?= (int) $formProduk['putaran'] ?> · kupon terjual <?= num(kupon_terisi((string) $formProduk['id'], (int) $formProduk['putaran'])) ?> / <?= num((int) $formProduk['jumlah_kupon']) ?></p>
         <?php endif; ?>
       </div>
+    </div>
+  </form>
+<?php endif; ?>
+
+<?php /* ================= SLIDER SPONSOR ================= */ ?>
+<?php if ($tab === 'slider' && !$sponsorForm): ?>
+  <?php
+  $sponsorAll   = sponsor_all();
+  $sponsorAktif = 0;
+  foreach ($sponsorAll as $s) {
+      if ($s['aktif']) {
+          $sponsorAktif++;
+      }
+  }
+  $sliderSet = slider_setelan();
+  ?>
+  <div class="adm-card">
+    <h2>Pengaturan slider</h2>
+    <p class="sub">Slider sponsor tampil di bagian paling atas beranda — desktop dan HP. Setiap sponsor punya halaman profil sendiri.</p>
+    <form method="post" action="admin.php?tab=slider" class="adm-form">
+      <?= csrf_field() ?>
+      <input type="hidden" name="aksi" value="slider_set">
+      <div class="form-grid">
+        <div class="field">
+          <label class="check"><input type="checkbox" name="slider_aktif" value="1"<?= $sliderSet['aktif'] ? ' checked' : '' ?>><span>Tampilkan slider sponsor di beranda</span></label>
+        </div>
+        <div class="field">
+          <label for="slider_interval">Jeda antar slide (detik)</label>
+          <input class="input" id="slider_interval" name="slider_interval" type="number" min="3" max="15" value="<?= (int) $sliderSet['interval'] ?>">
+          <span class="hint">3–15 detik. Berlaku bila sponsor lebih dari satu.</span>
+        </div>
+        <div class="field col-2">
+          <label for="slider_judul">Judul bagian</label>
+          <input class="input" id="slider_judul" name="slider_judul" type="text" maxlength="120" value="<?= e($sliderSet['judul']) ?>">
+        </div>
+        <div class="field col-2">
+          <label for="slider_sub">Keterangan singkat</label>
+          <input class="input" id="slider_sub" name="slider_sub" type="text" maxlength="200" value="<?= e($sliderSet['sub']) ?>">
+          <span class="hint">Tampil di samping judul pada desktop. Kosongkan untuk menyembunyikan.</span>
+        </div>
+      </div>
+      <div class="adm-actions">
+        <button class="btn btn-gold" type="submit"><?= icon('check', 15) ?> Simpan pengaturan</button>
+      </div>
+    </form>
+  </div>
+
+  <div class="adm-card">
+    <div class="row-between" style="margin-bottom:16px">
+      <div>
+        <h2>Daftar sponsor</h2>
+        <p class="sub" style="margin:0"><?= num(count($sponsorAll)) ?> sponsor · <?= num($sponsorAktif) ?> tampil di slider</p>
+      </div>
+      <a class="btn btn-gold btn-sm" href="admin.php?tab=slider&aksi=tambah"><?= icon('plus', 14) ?> Sponsor baru</a>
+    </div>
+    <?php if ($sponsorAll): ?>
+      <div class="tbl-wrap">
+        <table class="tbl">
+          <thead><tr><th>Urutan</th><th>Sponsor</th><th>Tagline</th><th>Tautan</th><th>Status</th><th></th></tr></thead>
+          <tbody>
+            <?php foreach ($sponsorAll as $s): ?>
+              <tr>
+                <td class="nowrap">
+                  <div class="sp-order">
+                    <form method="post" action="admin.php?tab=slider">
+                      <?= csrf_field() ?>
+                      <input type="hidden" name="aksi" value="sponsor_geser">
+                      <input type="hidden" name="id" value="<?= e((string) $s['id']) ?>">
+                      <input type="hidden" name="arah" value="-1">
+                      <button class="btn btn-ghost btn-sm" type="submit" aria-label="Naikkan" title="Naikkan">↑</button>
+                    </form>
+                    <form method="post" action="admin.php?tab=slider">
+                      <?= csrf_field() ?>
+                      <input type="hidden" name="aksi" value="sponsor_geser">
+                      <input type="hidden" name="id" value="<?= e((string) $s['id']) ?>">
+                      <input type="hidden" name="arah" value="1">
+                      <button class="btn btn-ghost btn-sm" type="submit" aria-label="Turunkan" title="Turunkan">↓</button>
+                    </form>
+                  </div>
+                </td>
+                <td>
+                  <div class="tbl-produk">
+                    <span class="tbl-thumb">
+                      <?php if (img_valid((string) $s['gambar'])): ?><img src="<?= e(img_src((string) $s['gambar'])) ?>" alt=""><?php else: ?><?= icon('star', 18) ?><?php endif; ?>
+                    </span>
+                    <span>
+                      <strong><?= e((string) $s['nama']) ?></strong>
+                      <small>sponsor.php?s=<?= e((string) $s['slug']) ?></small>
+                    </span>
+                  </div>
+                </td>
+                <td class="small muted"><?= (string) $s['teks'] !== '' ? e(cut((string) $s['teks'], 64)) : '—' ?></td>
+                <td class="small"><?php if ((string) $s['tautan'] !== ''): ?><a href="<?= e((string) $s['tautan']) ?>" target="_blank" rel="noopener nofollow"><?= e(cut((string) $s['tautan'], 34)) ?></a><?php else: ?><span class="dim">—</span><?php endif; ?></td>
+                <td><span class="badge <?= $s['aktif'] ? 'b-aktif' : 'b-nonaktif' ?>"><?= $s['aktif'] ? 'Tampil' : 'Disembunyikan' ?></span></td>
+                <td class="nowrap">
+                  <div class="tbl-actions">
+                    <a class="btn btn-ghost btn-sm" href="admin.php?tab=slider&aksi=ubah&id=<?= e(rawurlencode((string) $s['id'])) ?>"><?= icon('edit', 13) ?> Ubah</a>
+                    <a class="btn btn-ghost btn-sm" href="<?= e(sponsor_url($s)) ?>" target="_blank" rel="noopener">Profil</a>
+                    <form method="post" action="admin.php?tab=slider">
+                      <?= csrf_field() ?>
+                      <input type="hidden" name="aksi" value="sponsor_aktif">
+                      <input type="hidden" name="id" value="<?= e((string) $s['id']) ?>">
+                      <input type="hidden" name="aktif" value="<?= $s['aktif'] ? '0' : '1' ?>">
+                      <button class="btn btn-ghost btn-sm" type="submit"><?= $s['aktif'] ? 'Sembunyikan' : 'Tampilkan' ?></button>
+                    </form>
+                    <form method="post" action="admin.php?tab=slider" onsubmit="return confirm('Hapus sponsor ini dari slider dan daftar mitra?')">
+                      <?= csrf_field() ?>
+                      <input type="hidden" name="aksi" value="sponsor_hapus">
+                      <input type="hidden" name="id" value="<?= e((string) $s['id']) ?>">
+                      <button class="btn btn-danger btn-sm" type="submit" aria-label="Hapus sponsor"><?= icon('trash', 13) ?></button>
+                    </form>
+                  </div>
+                </td>
+              </tr>
+            <?php endforeach; ?>
+          </tbody>
+        </table>
+      </div>
+    <?php else: ?>
+      <?= kosong('Belum ada sponsor', 'Tambahkan sponsor pertama — nama, tagline, dan logo. Sponsor tampil sebagai slider di bagian atas beranda.', 'Tambah sponsor', 'admin.php?tab=slider&aksi=tambah') ?>
+    <?php endif; ?>
+  </div>
+<?php endif; ?>
+
+<?php if ($tab === 'slider' && $sponsorForm): ?>
+  <?php $isBaruSp = $sponsorForm['id'] === ''; ?>
+  <form class="adm-card adm-form" method="post" action="admin.php?tab=slider" enctype="multipart/form-data">
+    <?= csrf_field() ?>
+    <input type="hidden" name="aksi" value="sponsor_save">
+    <input type="hidden" name="id" value="<?= e((string) $sponsorForm['id']) ?>">
+
+    <?php if (isset($_GET['err'])): ?>
+      <div class="note is-bad" style="margin-bottom:18px"><?= icon('info', 16) ?><div>Periksa kembali isian di bawah — ada yang belum lengkap.</div></div>
+    <?php endif; ?>
+
+    <div class="form-grid">
+      <div class="field col-2">
+        <label for="sp_nama">Nama sponsor</label>
+        <input class="input" id="sp_nama" name="nama" type="text" required maxlength="120" value="<?= e((string) $sponsorForm['nama']) ?>" placeholder="Contoh: Toko Emas Mulia">
+      </div>
+      <div class="field col-2">
+        <label for="sp_teks">Tagline singkat</label>
+        <input class="input" id="sp_teks" name="teks" type="text" maxlength="240" value="<?= e((string) $sponsorForm['teks']) ?>" placeholder="Contoh: Mitra resmi perhiasan untuk program kupon BisaUntung.">
+        <span class="hint">Tampil di slide beranda dan kartu daftar sponsor.</span>
+      </div>
+      <div class="field col-2">
+        <label for="sp_deskripsi">Profil sponsor</label>
+        <textarea class="textarea" id="sp_deskripsi" name="deskripsi" rows="6" placeholder="Satu paragraf per baris. Ceritakan sponsor ini di halaman profilnya."><?= e((string) $sponsorForm['deskripsi']) ?></textarea>
+      </div>
+      <div class="field">
+        <label for="sp_slug">Alamat profil</label>
+        <input class="input" id="sp_slug" name="slug" type="text" maxlength="80" value="<?= e((string) $sponsorForm['slug']) ?>" placeholder="otomatis dari nama">
+        <span class="hint">Profil: sponsor.php?s=<em>alamat</em>. Kosongkan agar dibuat otomatis.</span>
+      </div>
+      <div class="field">
+        <label for="sp_tautan">Tautan situs / akun (opsional)</label>
+        <input class="input" id="sp_tautan" name="tautan" type="text" maxlength="500" value="<?= e((string) $sponsorForm['tautan']) ?>" placeholder="https://contoh.com">
+        <span class="hint">Menjadi tombol "Kunjungi sponsor" di halaman profil.</span>
+      </div>
+      <div class="field">
+        <label for="sp_urutan">Urutan tampil</label>
+        <input class="input" id="sp_urutan" name="urutan" type="number" min="0" value="<?= (int) $sponsorForm['urutan'] ?>">
+        <span class="hint">Angka kecil tampil lebih dulu. Bisa juga diatur lewat panah di daftar sponsor.</span>
+      </div>
+      <div class="field">
+        <label class="check"><input type="checkbox" name="aktif" value="1"<?= !empty($sponsorForm['aktif']) ? ' checked' : '' ?>><span>Tampilkan di slider beranda &amp; daftar sponsor</span></label>
+      </div>
+
+      <div class="divider col-2"></div>
+
+      <div class="field col-2">
+        <label for="sp_gambar_upload">Logo / foto sponsor</label>
+        <input class="input" id="sp_gambar_upload" name="gambar_upload" type="file" accept="image/jpeg,image/png,image/webp,image/gif" data-compress="1" data-prev="#spGambarPrev">
+        <div id="spGambarPrev" class="upload-prev"></div>
+        <span class="hint">JPG/PNG/WEBP, maks 15 MB. Gambar persegi paling rapi untuk slide.</span>
+      </div>
+      <div class="field col-2">
+        <label for="sp_gambar">atau URL gambar</label>
+        <input class="input" id="sp_gambar" name="gambar" type="text" maxlength="1000" value="<?= e((string) $sponsorForm['gambar']) ?>" placeholder="https://…">
+      </div>
+
+      <?php if (img_valid((string) $sponsorForm['gambar'])): ?>
+        <div class="field col-2">
+          <label>Gambar saat ini</label>
+          <div class="thumb-grid">
+            <div class="thumb-item">
+              <img src="<?= e(img_src((string) $sponsorForm['gambar'])) ?>" alt="Logo sponsor">
+              <label><input type="checkbox" name="hapus_gambar" value="1"> Hapus</label>
+            </div>
+          </div>
+        </div>
+      <?php endif; ?>
+    </div>
+
+    <div class="adm-actions">
+      <button class="btn btn-gold" type="submit"><?= icon('check', 15) ?> Simpan sponsor</button>
+      <a class="btn btn-ghost" href="admin.php?tab=slider">Batal</a>
+      <?php if (!$isBaruSp): ?>
+        <a class="btn btn-line" href="<?= e(sponsor_url($sponsorForm)) ?>" target="_blank" rel="noopener"><?= icon('arrow', 14) ?> Lihat profil</a>
+      <?php endif; ?>
     </div>
   </form>
 <?php endif; ?>

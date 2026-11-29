@@ -15,6 +15,7 @@ require_once __DIR__ . '/giveaway.php';
 require_once __DIR__ . '/seed.php';
 require_once __DIR__ . '/auth.php';
 require_once __DIR__ . '/media.php';
+require_once __DIR__ . '/slider.php';
 require_once __DIR__ . '/ui.php';
 require_once __DIR__ . '/suipay.php';
 

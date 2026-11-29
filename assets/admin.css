@@ -162,6 +162,11 @@ body.p-admin { background: var(--ink-950); }
 .tbl-produk strong { display: block; font-size: 13px; color: #fff; font-weight: 600; }
 .tbl-produk small { color: var(--dim); font-size: 11px; }
 
+/* urutkan sponsor naik/turun */
+.sp-order { display: flex; flex-direction: column; gap: 5px; }
+.sp-order form { margin: 0; }
+.sp-order .btn { width: 30px; height: 26px; padding: 0; display: inline-flex; align-items: center; justify-content: center; font-size: 13px; line-height: 1; }
+
 .pill-filter { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
 .pill-filter a {
   padding: 6px 13px;

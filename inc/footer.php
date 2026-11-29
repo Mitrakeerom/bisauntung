@@ -28,6 +28,7 @@ $stat_foot = statistik();
         <li><a href="promo.php">Promo kupon</a></li>
         <li><a href="katalog.php">Semua produk</a></li>
         <li><a href="pemenang.php">Daftar pemenang</a></li>
+        <li><a href="sponsor.php">Sponsor &amp; mitra</a></li>
         <li><a href="tentang.php">Cara kerja undian</a></li>
       </ul>
     </div>
