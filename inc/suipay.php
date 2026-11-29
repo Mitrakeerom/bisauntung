@@ -406,6 +406,13 @@ function suipay_terapkan(string $ref, int $orderStatus, int $realAmount): array
             return ['ok' => true, 'level' => 'bad', 'pesan' => 'Pesanan ini sudah ditolak. Pengelola akan menghubungi Anda untuk pengembalian dana.'];
         }
 
+        // Pesanan yang dananya sudah dikembalikan tidak boleh hidup lagi lewat pembayaran baru.
+        if ($o['status'] === 'refund') {
+            $catat('sukses', 'Perlu dicek: pesanan sudah refund, dana masuk lagi');
+            log_add('pembayaran', 'PERLU DICEK: ' . $o['kode'] . ' statusnya sudah refund, tetapi dibayar ' . rp($bayar) . ' via SUI PAY (ref ' . $ref . ').');
+            return ['ok' => true, 'level' => 'bad', 'pesan' => 'Dana pesanan ini sudah dikembalikan. Pembayaran baru akan diperiksa pengelola.'];
+        }
+
         $label   = SUIPAY_METODE[(string) $pay['metode']][2] ?? (string) $pay['metode'];
         $catatan = trim($o['catatan_admin'] . ($o['catatan_admin'] !== '' ? ' · ' : '') . 'Lunas otomatis via SUI PAY (' . $label . ') · ref ' . $ref);
         $res     = pesanan_set_status((string) $o['id'], 'dibayar', $catatan, $o['resi']);

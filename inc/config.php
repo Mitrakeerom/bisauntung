@@ -7,6 +7,33 @@
 
 declare(strict_types=1);
 
+/**
+ * Zona waktu resmi penyelenggara: WIT (Asia/Jayapura, UTC+9).
+ * Semua jadwal undian, batas bayar, dan cap waktu disimpan memakai zona ini,
+ * tidak bergantung pada date.timezone di php.ini server.
+ */
+const ZONA_WAKTU = 'Asia/Jayapura';
+date_default_timezone_set(ZONA_WAKTU);
+
+/**
+ * Beacon acak publik eksternal untuk undian (drand / League of Entropy, jaringan "quicknet").
+ *
+ * Nomor pemenang dihitung dari seed rahasia + nilai acak publik yang terbit SETELAH daftar
+ * peserta dikunci. Putaran beacon yang dipakai dikunci otomatis saat undian pertama dijalankan,
+ * dan saat dikunci nilainya belum terbit — jadi penyelenggara tidak bisa memilih hasil.
+ * Hasilnya bisa diperiksa siapa saja di https://api.drand.sh/public/<putaran>.
+ */
+const BEACON_AKTIF    = true;
+const BEACON_JARINGAN = 'quicknet';
+const BEACON_ENDPOINT = [
+    'https://api.drand.sh',
+    'https://api2.drand.sh',
+    'https://api3.drand.sh',
+];
+const BEACON_TIMEOUT  = 8;  // detik per permintaan HTTP
+const BEACON_PERIODE  = 30; // detik per putaran beacon drand (endpoint publik)
+const BEACON_TUNGGU   = 35; // detik menunggu putaran beacon terbit (sedikit di atas satu periode)
+
 const SITE_NAME = 'BisaUntung.com';
 const SITE_SUB  = 'Kupon Berhadiah';
 const SITE_TAG  = 'Satu produk dibagi menjadi beberapa kupon. Kupon habis, undian dibuka — satu pemenang membawa pulang produknya.';
@@ -50,11 +77,18 @@ const STATUS_PESANAN = [
     'dibayar'  => ['Pembayaran sah', 'ok'],
     'dikirim'  => ['Dikirim', 'ship'],
     'selesai'  => ['Selesai', 'done'],
+    'refund'   => ['Dana dikembalikan', 'refund'],
     'ditolak'  => ['Ditolak', 'bad'],
 ];
 
 /** Status yang nomor undiannya ikut diundi. */
 const STATUS_SAH = ['dibayar', 'dikirim', 'selesai'];
+
+/**
+ * Status yang nomor kuponnya TIDAK sedang dipakai (nomor bisa dialokasikan lagi).
+ * "refund" = dana sudah dikembalikan, jadi kuponnya tidak boleh ikut undian.
+ */
+const STATUS_BEBAS_KUPON = ['ditolak', 'refund'];
 
 /** Sistem kupon: nilai produk dibagi menjadi N kupon, 1 kupon = 1 nomor undian. */
 const JUMLAH_KUPON_DEF = 10;   // jumlah kupon bawaan per produk

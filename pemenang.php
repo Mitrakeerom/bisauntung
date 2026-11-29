@@ -79,7 +79,7 @@ require __DIR__ . '/inc/header.php';
         </div>
         <div>
           <h3 style="font-family:var(--font-body);font-size:15px;color:var(--gold-l)">2. Satu nomor dipilih</h3>
-          <p class="small muted" style="margin:0">Sebelum undian, kode komitmen (SHA-256 dari seed rahasia) tampil di halaman produk. Setelah undian, seed dibuka di sini sehingga siapa pun bisa menghitung ulang nomor pemenang dari daftar kupon sah.</p>
+          <p class="small muted" style="margin:0">Sebelum undian, kode komitmen (SHA-256 dari seed rahasia) tampil di halaman produk. Setelah undian, seed dibuka di sini sehingga siapa pun bisa menghitung ulang nomor pemenang dari daftar kupon sah. Jika penyelenggara memakai beacon acak publik, nilai beacon yang dipakai juga dicantumkan pada tiap hasil dan bisa diperiksa di layanan drand.</p>
         </div>
         <div>
           <h3 style="font-family:var(--font-body);font-size:15px;color:var(--gold-l)">3. Hasil dipublikasikan</h3>

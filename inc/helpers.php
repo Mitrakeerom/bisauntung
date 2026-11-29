@@ -256,6 +256,84 @@ function wa_icon(int $size = 18): string
 
 /* ---------------- Sesi, CSRF, flash ---------------- */
 
+/**
+ * Rentang IP publik Cloudflare (IPv4 + IPv6). Dipakai untuk memastikan header
+ * CF-Connecting-IP hanya dipercaya bila permintaan benar-benar datang lewat Cloudflare,
+ * bukan dari koneksi langsung ke origin yang bisa memalsukan header.
+ */
+const CLOUDFLARE_CIDR = [
+    '173.245.48.0/20', '103.21.244.0/22', '103.22.200.0/22', '103.31.4.0/22',
+    '141.101.64.0/18', '108.162.192.0/18', '190.93.240.0/20', '188.114.96.0/20',
+    '197.234.240.0/22', '198.41.128.0/17', '162.158.0.0/15', '104.16.0.0/13',
+    '104.24.0.0/14', '172.64.0.0/13', '131.0.72.0/22',
+    '2400:cb00::/32', '2606:4700::/32', '2803:f800::/32', '2405:b500::/32',
+    '2405:8100::/32', '2a06:98c0::/29', '2c0f:f248::/32',
+];
+
+/** IP $ip termasuk salah satu CIDR di $daftar? */
+function ip_dalam_cidr(string $ip, string $cidr): bool
+{
+    $bagian = explode('/', $cidr, 2);
+    if (count($bagian) !== 2 || !ctype_digit($bagian[1])) {
+        return false;
+    }
+    $bin = @inet_pton($ip);
+    $net = @inet_pton($bagian[0]);
+    if ($bin === false || $net === false || strlen($bin) !== strlen($net)) {
+        return false;
+    }
+    $bit  = max(0, min(strlen($bin) * 8, (int) $bagian[1]));
+    $byte = intdiv($bit, 8);
+    if ($byte > 0 && substr($bin, 0, $byte) !== substr($net, 0, $byte)) {
+        return false;
+    }
+    $sisa = $bit % 8;
+    if ($sisa === 0) {
+        return true;
+    }
+    $mask = (0xFF << (8 - $sisa)) & 0xFF;
+    return (ord($bin[$byte]) & $mask) === (ord($net[$byte]) & $mask);
+}
+
+/** @param list<string> $daftar */
+function ip_dalam_daftar(string $ip, array $daftar): bool
+{
+    foreach ($daftar as $cidr) {
+        if (ip_dalam_cidr($ip, $cidr)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/**
+ * Alamat IP pembeli yang bisa dipakai untuk pembatasan (hold, OTP, rate limit).
+ *
+ * Di balik Cloudflare, REMOTE_ADDR adalah IP edge Cloudflare (sering sama untuk
+ * banyak pembeli), sehingga yang benar adalah CF-Connecting-IP. Header itu hanya
+ * dipercaya bila REMOTE_ADDR memang termasuk rentang Cloudflare — permintaan yang
+ * menembus origin secara langsung tidak bisa memalsukannya.
+ */
+function client_ip(): string
+{
+    $remote   = trim((string) ($_SERVER['REMOTE_ADDR'] ?? ''));
+    $kandidat = [];
+    if ($remote !== '' && ip_dalam_daftar($remote, CLOUDFLARE_CIDR)) {
+        $kandidat[] = trim((string) ($_SERVER['HTTP_CF_CONNECTING_IP'] ?? ''));
+        $xff        = trim((string) ($_SERVER['HTTP_X_FORWARDED_FOR'] ?? ''));
+        if ($xff !== '') {
+            $kandidat[] = trim(explode(',', $xff)[0]);
+        }
+    }
+    $kandidat[] = $remote;
+    foreach ($kandidat as $ip) {
+        if ($ip !== '' && filter_var($ip, FILTER_VALIDATE_IP) !== false) {
+            return substr($ip, 0, 45);
+        }
+    }
+    return '';
+}
+
 /** Cek apakah path masuk dalam open_basedir (true jika open_basedir tidak diset). */
 function path_allowed_by_basedir(string $path): bool
 {
@@ -279,6 +357,18 @@ function path_allowed_by_basedir(string $path): bool
     return false;
 }
 
+/** Permintaan ini sampai ke PHP lewat HTTPS? (termasuk di balik Cloudflare) */
+function request_https(): bool
+{
+    if (!empty($_SERVER['HTTPS']) && strtolower((string) $_SERVER['HTTPS']) !== 'off') {
+        return true;
+    }
+    if (strtolower(trim((string) ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? ''))) === 'https') {
+        return true;
+    }
+    return str_contains(strtolower((string) ($_SERVER['HTTP_CF_VISITOR'] ?? '')), 'https');
+}
+
 function start_session(): void
 {
     if (session_status() === PHP_SESSION_ACTIVE) {
@@ -297,7 +387,11 @@ function start_session(): void
             break;
         }
     }
-    session_set_cookie_params(['httponly' => true, 'samesite' => 'Lax']);
+    session_set_cookie_params([
+        'httponly' => true,
+        'samesite' => 'Lax',
+        'secure'   => request_https(),
+    ]);
     @session_start();
 }
 
@@ -365,4 +459,20 @@ function old_clear(): void
 {
     start_session();
     unset($_SESSION['old']);
+}
+
+/**
+ * URL absolut untuk keperluan SEO (canonical, Open Graph, sitemap).
+ * Path lokal diubah memakai situs_url(); URL http(s) dibiarkan apa adanya.
+ */
+function url_absolut(string $u): string
+{
+    $u = trim($u);
+    if ($u === '') {
+        return '';
+    }
+    if (preg_match('#^https?://#i', $u)) {
+        return $u;
+    }
+    return rtrim(situs_url(), '/') . '/' . ltrim($u, '/');
 }

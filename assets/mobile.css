@@ -297,6 +297,8 @@
   .badge.b-menunggu { background: #FFF8E6; border-color: #F5E3B3; color: #8A6A11; }
   .badge.b-dikirim { background: #EEF4FF; border-color: #CFE0FF; color: #2C5FB3; }
   .badge.b-selesai, .badge.b-ditolak { background: #FFF3F1; border-color: #F5C2B8; color: #B93A22; }
+  .badge.b-refund { background: #FFF9E6; border-color: #F3DE9C; color: #8A6A11; }
+  .badge.b-demo { background: #F3F0FF; border-color: #DCD3FA; color: #5B45B0; }
 
   /* ---------------- judul seksi ---------------- */
 

@@ -66,21 +66,42 @@ $hadiah   = (string) ($p['hadiah'] !== '' ? $p['hadiah'] : $p['nama']);
 $page       = 'katalog';
 $page_title = $p['nama'] . ' — ' . num((int) $p['jumlah_kupon']) . ' kupon · ' . SITE_NAME;
 $page_desc  = cut((string) ($p['ringkasan'] !== '' ? $p['ringkasan'] : $p['deskripsi']), 155);
+if ($galeri) {
+    $og_image = img_src((string) $galeri[0]);
+}
 
 require __DIR__ . '/inc/header.php';
 ?>
 <script type="application/ld+json">
+<?= json_encode(array_filter([
+    '@context'        => 'https://schema.org',
+    '@type'           => 'Product',
+    'name'            => (string) $p['nama'] . ' — kupon undian',
+    'description'     => cut((string) ($p['ringkasan'] !== '' ? $p['ringkasan'] : $p['deskripsi']), 300),
+    'sku'             => (string) $p['id'],
+    'category'        => kategori_nama((string) $p['kategori']),
+    'url'             => $canonical,
+    'image'           => array_map(static fn(string $g): string => url_absolut(img_src($g)), $galeri),
+    'offers'          => [
+        '@type'          => 'Offer',
+        'price'          => (string) $p['harga_kupon'],
+        'priceCurrency'  => 'IDR',
+        'itemCondition'  => 'https://schema.org/NewCondition',
+        'availability'   => $tersedia ? 'https://schema.org/InStock' : 'https://schema.org/SoldOut',
+        'url'            => $canonical,
+        'seller'         => ['@type' => 'Organization', 'name' => site_penyelenggara()],
+    ],
+], static fn($v): bool => $v !== null && $v !== [] && $v !== ''), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT) ?>
+</script>
+<script type="application/ld+json">
 <?= json_encode([
-    '@context'    => 'https://schema.org',
-    '@type'       => 'Product',
-    'name'        => $p['nama'],
-    'description' => cut((string) ($p['ringkasan'] !== '' ? $p['ringkasan'] : $p['deskripsi']), 200),
-    'category'    => kategori_nama((string) $p['kategori']),
-    'offers'      => [
-        '@type'         => 'Offer',
-        'price'         => (string) $p['harga_kupon'],
-        'priceCurrency' => 'IDR',
-        'availability'  => $tersedia ? 'https://schema.org/InStock' : 'https://schema.org/SoldOut',
+    '@context'        => 'https://schema.org',
+    '@type'           => 'BreadcrumbList',
+    'itemListElement' => [
+        ['@type' => 'ListItem', 'position' => 1, 'name' => 'Beranda', 'item' => url_absolut('index.php')],
+        ['@type' => 'ListItem', 'position' => 2, 'name' => 'Produk', 'item' => url_absolut('katalog.php')],
+        ['@type' => 'ListItem', 'position' => 3, 'name' => kategori_nama((string) $p['kategori']), 'item' => url_absolut('katalog.php?kategori=' . rawurlencode((string) $p['kategori']))],
+        ['@type' => 'ListItem', 'position' => 4, 'name' => (string) $p['nama']],
     ],
 ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT) ?>
 </script>
@@ -119,6 +140,7 @@ require __DIR__ . '/inc/header.php';
         <h1><?= e((string) $p['nama']) ?></h1>
         <div class="pd-meta">
           <?= badge_keadaan($p) ?>
+          <?php if (!empty($p['demo'])): ?><span class="badge b-demo"><?= icon('info', 12) ?> Produk contoh</span><?php endif; ?>
           <span class="badge"><?= icon('ticket', 12) ?> <?= num((int) $p['jumlah_kupon']) ?> kupon</span>
           <span class="badge"><?= icon('shield', 12) ?> pembayaran diverifikasi</span>
           <?php if ($jmlMenang > 1): ?><span class="badge b-gold"><?= icon('trophy', 12) ?> <?= $jmlMenang ?> pemenang</span><?php endif; ?>
@@ -159,6 +181,12 @@ require __DIR__ . '/inc/header.php';
             <p class="small dim" style="margin:10px 0 0;word-break:break-all" title="SHA-256 dari seed rahasia putaran ini. Seed dibuka di halaman Pemenang setelah undian, sehingga siapa pun bisa menghitung ulang pemenangnya.">
               Kode komitmen undian putaran <?= (int) $p['putaran'] ?>: <code><?= e(undian_komitmen((string) $p['id'], (int) $p['putaran'])) ?></code>
             </p>
+            <?php if (beacon_on()): ?>
+              <?php $bKunciPub = beacon_tersimpan((string) $p['id'], (int) $p['putaran']); ?>
+              <p class="small dim" style="margin:6px 0 0">
+                Pemenang juga dihitung dari <strong>beacon acak publik drand</strong><?php if ($bKunciPub !== null): ?> putaran <?= (int) $bKunciPub['round'] ?><?php endif; ?> — nilai yang terbit setelah daftar peserta dikunci dan bisa diperiksa di <code>api.drand.sh</code>.
+              </p>
+            <?php endif; ?>
           <?php endif; ?>
         </div>
 

@@ -255,6 +255,8 @@ hr { border: 0; border-top: 1px solid var(--line-2); margin: 26px 0; }
 .badge.b-dikirim { color: #93C5FD; border-color: rgba(147, 197, 253, .35); background: rgba(147, 197, 253, .1); }
 .badge.b-selesai { color: #A7F3D0; border-color: rgba(167, 243, 208, .3); background: rgba(167, 243, 208, .08); }
 .badge.b-ditolak { color: #FCA5A5; border-color: rgba(248, 113, 113, .35); background: rgba(248, 113, 113, .1); }
+.badge.b-refund { color: #FDE68A; border-color: rgba(251, 191, 36, .4); background: rgba(251, 191, 36, .12); }
+.badge.b-demo { color: #C4B5FD; border-color: rgba(167, 139, 250, .4); background: rgba(167, 139, 250, .12); }
 .badge.b-gold { color: var(--gold-l); border-color: rgba(212, 175, 55, .45); background: rgba(212, 175, 55, .1); }
 
 /* ---------------- progress ---------------- */

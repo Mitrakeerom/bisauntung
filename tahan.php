@@ -25,7 +25,7 @@ if (!$p) {
     $jawab(['ok' => false, 'error' => 'Produk tidak ditemukan.'], 404);
 }
 try {
-    $res = tahan_ubah($p, (int) ($_POST['nomor'] ?? 0), ($_POST['aksi'] ?? '') !== 'lepas', tahan_token(), (string) ($_SERVER['REMOTE_ADDR'] ?? ''));
+    $res = tahan_ubah($p, (int) ($_POST['nomor'] ?? 0), ($_POST['aksi'] ?? '') !== 'lepas', tahan_token(), client_ip());
     $res['terpakai'] = array_values(array_diff(range(1, (int) $p['jumlah_kupon']), kupon_bebas($p), $res['saya']));
 } catch (Throwable $e) {
     error_log('[bisauntung] tahan nomor gagal: ' . $e->getMessage());

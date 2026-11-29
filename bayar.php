@@ -152,6 +152,8 @@ require __DIR__ . '/inc/header.php';
 
       <?php if ($o['status'] === 'ditolak'): ?>
         <div class="note is-bad" style="margin-bottom:22px"><?= icon('close-circle', 17) ?><div><strong>Pembayaran ditolak pengelola.</strong><br><?= e((string) ($o['catatan_admin'] !== '' ? $o['catatan_admin'] : 'Hubungi pengelola lewat WhatsApp untuk penjelasan lebih lanjut.')) ?></div></div>
+      <?php elseif ($o['status'] === 'refund'): ?>
+        <div class="note is-warn" style="margin-bottom:22px"><?= icon('refresh', 17) ?><div><strong>Dana pesanan ini sudah dikembalikan.</strong><br>Kupon pesanan ini tidak ikut undian.<?= $o['refund_at'] !== '' ? ' Dicatat ' . e(tanggal_singkat((string) $o['refund_at'])) . '.' : '' ?><?= $o['catatan_admin'] !== '' ? ' ' . e((string) $o['catatan_admin']) : ' Hubungi pengelola bila dana belum Anda terima.' ?></div></div>
       <?php elseif ($o['status'] !== 'menunggu'): ?>
         <div class="note is-ok" style="margin-bottom:22px"><?= icon('check-circle', 17) ?><div><strong>Pembayaran sudah diverifikasi.</strong> <?= e((string) $o['status'] === 'dikirim' ? 'Paket sedang dikirim' . ($o['resi'] !== '' ? ' · resi ' . $o['resi'] : '') . '.' : 'Pesanan Anda masuk dalam daftar peserta undian.') ?></div></div>
       <?php elseif ($o['bukti'] !== ''): ?>

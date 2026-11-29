@@ -23,6 +23,8 @@ const TPL_BAWAAN = [
 
     'ditolak' => "{situs}\nPesanan {kode} ditolak.{baris_catatan}\nHubungi pengelola bila perlu bantuan: {wa_admin}",
 
+    'refund' => "{situs}\nDana pesanan {kode} sudah dikembalikan.{baris_catatan}\nKupon pesanan ini tidak ikut undian. Hubungi pengelola bila dana belum diterima: {wa_admin}\nDetail: {tautan}",
+
     'dibatalkan' => "{situs}\nPesanan {kode} dibatalkan otomatis karena belum ada pembayaran dalam {jam} jam.\nKupon yang sempat dikunci sudah dilepas. Silakan pesan ulang bila masih berminat.",
 
     'pemenang' => "{situs}\nSelamat! Kupon No. {kupon} pada undian {produk} memenangkan {hadiah}.\nPengelola akan menghubungi Anda untuk pengiriman hadiah. Kode pesanan: {kode}\nLihat: {tautan}",
@@ -61,6 +63,11 @@ const TPL_INFO = [
         'label'  => 'Pembayaran ditolak',
         'ket'    => 'Dikirim saat bukti transfer ditolak. {baris_catatan} berisi keterangan pengelola, atau kosong.',
         'pakai'  => ['kode', 'catatan', 'baris_catatan', 'wa_admin'],
+    ],
+    'refund' => [
+        'label'  => 'Dana dikembalikan',
+        'ket'    => 'Dikirim saat status pesanan diubah ke "Dana dikembalikan". {baris_catatan} berisi keterangan pengelola, atau kosong.',
+        'pakai'  => ['kode', 'catatan', 'baris_catatan', 'wa_admin', 'tautan'],
     ],
     'dibatalkan' => [
         'label'  => 'Dibatalkan otomatis',

@@ -26,8 +26,8 @@ function settings_all(bool $reload = false): array
     static $cache = null;
     if ($cache === null || $reload) {
         $cache = [];
-        // Seed & daftar peserta undian dibaca terpisah (bisa banyak dan besar).
-        foreach (db_all('SELECT `k`, `v` FROM ' . t('settings') . ' WHERE `k` NOT LIKE \'seed:%\' AND `k` NOT LIKE \'peserta:%\' AND `k` NOT LIKE \'jadwal:%\' AND `k` NOT LIKE \'salah:%\'') as $r) {
+        // Seed, komitmen, daftar peserta undian, dan jadwal dibaca terpisah (bisa banyak dan besar).
+        foreach (db_all('SELECT `k`, `v` FROM ' . t('settings') . ' WHERE `k` NOT LIKE \'seed:%\' AND `k` NOT LIKE \'komitmen:%\' AND `k` NOT LIKE \'beacon:%\' AND `k` NOT LIKE \'peserta:%\' AND `k` NOT LIKE \'jadwal:%\' AND `k` NOT LIKE \'salah:%\'') as $r) {
             $cache[(string) $r['k']] = (string) $r['v'];
         }
     }
@@ -239,6 +239,7 @@ function produk_normalize(array $r): array
         'status'       => $status,
         'unggulan'     => (bool) ($r['unggulan'] ?? false),
         'demo'         => (bool) ($r['demo'] ?? false),
+        'tutup_manual' => (bool) ($r['tutup_manual'] ?? false),
         'created_at'   => (string) ($r['created_at'] ?? date('Y-m-d H:i:s')),
         'updated_at'   => (string) ($r['updated_at'] ?? date('Y-m-d H:i:s')),
         // ---- pengaturan undian (giveaway) ----
@@ -290,6 +291,7 @@ function produk_dari_db(array $r): array
     $r['spesifikasi'] = db_json_list($r['spesifikasi'] ?? '');
     $r['unggulan']    = (bool) (int) ($r['unggulan'] ?? 0);
     $r['demo']        = (bool) (int) ($r['demo'] ?? 0);
+    $r['tutup_manual'] = (bool) (int) ($r['tutup_manual'] ?? 0);
     $r['mulai']       = (string) ($r['mulai'] ?? '');
     $r['selesai']     = (string) ($r['selesai'] ?? '');
     foreach (['pilih_nomor', 'undi_otomatis', 'relist'] as $k) {
@@ -309,6 +311,7 @@ function produk_tulis(array $row, ?int $urutan = null): void
         'jumlah_kupon' => (int) $row['jumlah_kupon'], 'harga_kupon' => (int) $row['harga_kupon'], 'putaran' => (int) $row['putaran'],
         'foto' => $row['foto'], 'galeri' => db_json((array) $row['galeri']), 'spesifikasi' => db_json((array) $row['spesifikasi']),
         'status' => $row['status'], 'unggulan' => $row['unggulan'] ? 1 : 0, 'demo' => $row['demo'] ? 1 : 0,
+        'tutup_manual' => !empty($row['tutup_manual']) ? 1 : 0,
         'created_at' => $row['created_at'], 'updated_at' => $row['updated_at'],
         'mulai' => db_tgl((string) ($row['mulai'] ?? '')), 'selesai' => db_tgl((string) ($row['selesai'] ?? '')),
         'kupon_min' => (int) ($row['kupon_min'] ?? 0), 'maks_per_wa' => (int) ($row['maks_per_wa'] ?? 0),
@@ -346,6 +349,20 @@ function produk_get(string $key): ?array
         }
     }
     return null;
+}
+
+/**
+ * Produk ini data contoh? Dipakai untuk memisahkan data contoh dari data nyata:
+ * pesanan contoh hanya ikut pada produk contoh, tidak pernah mencemari produk nyata.
+ */
+function produk_demo_flag(string $produkId): bool
+{
+    static $peta = [];
+    if (!array_key_exists($produkId, $peta)) {
+        $p = produk_get($produkId);
+        $peta[$produkId] = $p !== null && !empty($p['demo']);
+    }
+    return $peta[$produkId];
 }
 
 /** Produk yang boleh tampil & masih bisa dipesan (dipakai katalog publik). */
@@ -395,11 +412,19 @@ function produk_slug_unik(string $slug, string $exceptId = ''): string
 function kupon_terisi(string $produkId, int $putaran): int
 {
     if (function_exists('pesanan_all')) {
-        $n = 0;
+        $n          = 0;
+        $produkDemo = produk_demo_flag($produkId);
         foreach (pesanan_all() as $o) {
-            if ($o['produk_id'] === $produkId && $o['putaran'] === $putaran && $o['status'] !== 'ditolak') {
-                $n += count($o['kupon']);
+            if ($o['produk_id'] !== $produkId || $o['putaran'] !== $putaran) {
+                continue;
             }
+            if (in_array($o['status'], STATUS_BEBAS_KUPON, true)) {
+                continue; // nomor sudah dilepas (ditolak / dana dikembalikan)
+            }
+            if (!empty($o['demo']) && !$produkDemo) {
+                continue; // data contoh tidak boleh mengisi kupon produk nyata
+            }
+            $n += count($o['kupon']);
         }
         return $n;
     }
@@ -443,6 +468,11 @@ function produk_keadaan(array $p): array
     if ($p['status'] === 'siap-undi' && !$habis && produk_waktu_habis($p)) {
         return ['siap', 'Waktu habis', 'Waktu undian berakhir — menunggu diundi'];
     }
+    if ($p['status'] === 'siap-undi' && !$habis) {
+        // Ditutup karena undian dibatalkan (tutup_manual): kupon masih ada,
+        // tetapi penjualan sengaja tidak dibuka lagi sampai diundi ulang.
+        return ['siap', 'Ditutup', 'Penjualan ditutup — menunggu undian diulang'];
+    }
     if ($p['status'] === 'siap-undi' || $habis) {
         return ['siap', 'Kupon habis', 'Kupon habis — produk ditutup dan siap diundi'];
     }
@@ -467,6 +497,11 @@ function produk_sinkron_status(?string $hanyaId = null): void
         // Ditutup bila kupon habis, atau bila tanggal selesai undian sudah lewat.
         $habis = kupon_terisi($p['id'], (int) $p['putaran']) >= (int) $p['jumlah_kupon'];
         $baru  = $habis || produk_waktu_habis($p) ? 'siap-undi' : 'aktif';
+        // Putaran yang sengaja ditutup (mis. hasil undian dibatalkan) tidak boleh
+        // dibuka lagi otomatis hanya karena kuponnya masih tersisa.
+        if ($baru === 'aktif' && !empty($p['tutup_manual'])) {
+            continue;
+        }
         if ($baru !== $p['status']) {
             $n = db_run(
                 'UPDATE ' . t('produk') . ' SET `status` = ?, `updated_at` = ? WHERE `id` = ? AND `status` = ?',
@@ -565,6 +600,9 @@ function produk_save(array $in, string $id = ''): array
     }
 
     $now = date('Y-m-d H:i:s');
+    // Putaran yang sengaja ditutup (mis. setelah undian dibatalkan) tetap tertutup
+    // kecuali pengelola memilih status "Dibuka" pada form produk.
+    $tutupManual = $status === 'aktif' ? false : (bool) ($existing['tutup_manual'] ?? false);
     $row = [
         'id'           => $existing['id'] ?? ('p' . substr(bin2hex(random_bytes(5)), 0, 9)),
         'slug'         => produk_slug_unik((string) ($in['slug'] ?? '') !== '' ? (string) $in['slug'] : $nama, $existing['id'] ?? ''),
@@ -583,6 +621,7 @@ function produk_save(array $in, string $id = ''): array
         'status'       => $status,
         'unggulan'     => !empty($in['unggulan']),
         'demo'         => (bool) ($existing['demo'] ?? false),
+        'tutup_manual' => $tutupManual,
         'created_at'   => $existing['created_at'] ?? $now,
         'updated_at'   => $now,
         'mulai'           => $mulai,
@@ -629,6 +668,14 @@ function produk_save(array $in, string $id = ''): array
     }
     produk_all(true);
     produk_sinkron_status($row['id']);
+
+    // Komitmen undian putaran berjalan sudah dibuat sebelum kupon pertama terjual,
+    // sehingga bisa tampil di halaman produk dan tidak bisa disesuaikan setelah peserta masuk.
+    try {
+        undian_seed((string) $row['id'], (int) ($row['putaran'] ?? 1));
+    } catch (PDOException $e) {
+        error_log('[bisauntung] seed undian produk gagal dibuat: ' . $e->getMessage());
+    }
 
     return ['ok' => true, 'row' => $row];
 }
@@ -687,10 +734,17 @@ function kupon_bebas(array $p): array
 {
     $dipakai = [];
     foreach (pesanan_all() as $o) {
-        if ($o['produk_id'] === (string) $p['id'] && $o['putaran'] === (int) $p['putaran'] && $o['status'] !== 'ditolak') {
-            foreach ($o['kupon'] as $n) {
-                $dipakai[(int) $n] = true;
-            }
+        if ($o['produk_id'] !== (string) $p['id'] || $o['putaran'] !== (int) $p['putaran']) {
+            continue;
+        }
+        if (in_array($o['status'], STATUS_BEBAS_KUPON, true)) {
+            continue;
+        }
+        if (!empty($o['demo']) && empty($p['demo'])) {
+            continue;
+        }
+        foreach ($o['kupon'] as $n) {
+            $dipakai[(int) $n] = true;
         }
     }
     if (function_exists('tahan_nomor_lain')) {
@@ -753,6 +807,7 @@ function pesanan_normalize(array $o): array
         'resi'          => (string) ($o['resi'] ?? ''),
         'created_at'    => (string) ($o['created_at'] ?? date('Y-m-d H:i:s')),
         'verified_at'   => (string) ($o['verified_at'] ?? ''),
+        'refund_at'     => (string) ($o['refund_at'] ?? ''),
         'demo'          => (bool) ($o['demo'] ?? false),
     ];
 }
@@ -775,6 +830,7 @@ function pesanan_dari_db(array $o): array
 {
     $o['kupon']       = db_json_list($o['kupon'] ?? '');
     $o['verified_at'] = (string) ($o['verified_at'] ?? '');
+    $o['refund_at']   = (string) ($o['refund_at'] ?? '');
     $o['demo']        = (bool) (int) ($o['demo'] ?? 0);
     return $o;
 }
@@ -790,6 +846,7 @@ function pesanan_tulis_baru(array $row): void
         'wa' => $row['wa'], 'alamat' => $row['alamat'], 'catatan' => $row['catatan'], 'bank' => $row['bank'], 'bukti' => $row['bukti'],
         'status' => $row['status'], 'catatan_admin' => $row['catatan_admin'], 'resi' => $row['resi'],
         'created_at' => $row['created_at'], 'verified_at' => db_tgl((string) $row['verified_at']), 'demo' => !empty($row['demo']) ? 1 : 0,
+        'refund_at' => db_tgl((string) ($row['refund_at'] ?? '')),
     ];
     db_run(
         'INSERT INTO ' . t('pesanan') . ' (`' . implode('`, `', array_keys($kol)) . '`) VALUES (' . implode(', ', array_fill(0, count($kol), '?')) . ')',
@@ -840,9 +897,14 @@ function pesanan_kode_baru(): string
 /** Kupon yang pembayarannya sah (ikut diundi). */
 function kupon_sah(string $produkId, int $putaran): int
 {
-    $n = 0;
+    $n          = 0;
+    $produkDemo = produk_demo_flag($produkId);
     foreach (pesanan_all() as $o) {
-        if ($o['produk_id'] === $produkId && $o['putaran'] === $putaran && in_array($o['status'], STATUS_SAH, true)) {
+        if ($o['produk_id'] !== $produkId || $o['putaran'] !== $putaran) {
+            continue;
+        }
+        if (in_array($o['status'], STATUS_SAH, true)
+            && (!empty($o['demo']) ? $produkDemo : true)) {
             $n += count($o['kupon']);
         }
     }
@@ -862,7 +924,11 @@ function pesanan_buat(array $in): array
     $p0    = $in['produk'];
     $minta = (int) $in['jumlah'];
     // Pastikan komitmen undian putaran ini sudah ada sebelum kupon pertama terjual.
-    undian_seed((string) $p0['id'], (int) $p0['putaran']);
+    // Bila seed hilang padahal komitmennya sudah terbit, undian tidak boleh diam-diam
+    // memakai seed baru (itu akan mengubah hasil) — hentikan dan beri tahu pengelola.
+    if (undian_seed((string) $p0['id'], (int) $p0['putaran']) === '') {
+        return ['ok' => false, 'error' => 'Sistem undian putaran ini sedang bermasalah (data seed tidak utuh). Hubungi pengelola sebelum memesan.'];
+    }
 
     try {
         $hasil = db_tx(static function () use ($p0, $minta, $in): array {
@@ -892,9 +958,10 @@ function pesanan_buat(array $in): array
 
             $dipakai = [];
             $terjual = 0;
+            $filterDemo = $p['demo'] ? '' : ' AND `demo` = 0';
             $rows = db_all(
-                'SELECT `kupon` FROM ' . t('pesanan') . ' WHERE `produk_id` = ? AND `putaran` = ? AND `status` <> ?',
-                [$p['id'], (int) $p['putaran'], 'ditolak']
+                'SELECT `kupon` FROM ' . t('pesanan') . ' WHERE `produk_id` = ? AND `putaran` = ? AND `status` NOT IN (?, ?)' . $filterDemo,
+                [$p['id'], (int) $p['putaran'], ...STATUS_BEBAS_KUPON]
             );
             foreach ($rows as $o) {
                 $nomorO = db_json_list($o['kupon']);
@@ -914,8 +981,8 @@ function pesanan_buat(array $in): array
             if ((int) $p['maks_per_wa'] > 0) {
                 $punya = 0;
                 foreach (db_all(
-                    'SELECT `kupon` FROM ' . t('pesanan') . ' WHERE `produk_id` = ? AND `putaran` = ? AND `status` <> ? AND `wa` = ?',
-                    [$p['id'], (int) $p['putaran'], 'ditolak', $wa]
+                    'SELECT `kupon` FROM ' . t('pesanan') . ' WHERE `produk_id` = ? AND `putaran` = ? AND `status` NOT IN (?, ?)' . $filterDemo . ' AND `wa` = ?',
+                    [$p['id'], (int) $p['putaran'], ...STATUS_BEBAS_KUPON, $wa]
                 ) as $o) {
                     $punya += count(db_json_list($o['kupon']));
                 }
@@ -1050,21 +1117,34 @@ function pesanan_set_status(string $id, string $status, string $catatan = '', st
         // supaya daftar peserta tidak bisa diatur ulang lalu diundi kembali.
         $sahLama = in_array($lama['status'], STATUS_SAH, true);
         $sahBaru = in_array($status, STATUS_SAH, true);
-        if (!$sahLama && $sahBaru && $pAkt !== null && (string) $pAkt['status'] === 'gagal' && (int) $lama['putaran'] === (int) $pAkt['putaran']) {
-            return ['ok' => false, 'error' => 'Undian putaran ini sudah dinyatakan gagal. Pembayaran tidak bisa disahkan; kembalikan dana pembeli.'];
+        // Putaran yang dinyatakan GAGAL bukan putaran yang hasilnya sudah ditetapkan;
+        // status pesanannya justru harus bisa diubah untuk mencatat pengembalian dana.
+        $putaranGagal = db_val(
+            'SELECT 1 FROM ' . t('undian') . ' WHERE `produk_id` = ? AND `putaran` = ? AND `hasil` = ? LIMIT 1',
+            [(string) $lama['produk_id'], (int) $lama['putaran'], 'gagal']
+        ) !== null;
+        if (!$putaranGagal && $pAkt !== null && (string) $pAkt['status'] === 'gagal' && (int) $lama['putaran'] === (int) $pAkt['putaran']) {
+            $putaranGagal = true;
         }
-        if ($sudahDiundi && $sahLama !== $sahBaru) {
-            return ['ok' => false, 'error' => 'Putaran pesanan ini sudah diundi. Status sah/tidak sahnya tidak bisa diubah lagi (status pengiriman tetap boleh).'];
+        if (!$putaranGagal && $sudahDiundi && $sahBaru && !$sahLama) {
+            return ['ok' => false, 'error' => 'Putaran pesanan ini sudah diundi. Pesanan yang belum sah tidak bisa diaktifkan lagi.'];
         }
-        // Mengaktifkan lagi pesanan yang ditolak: nomor kuponnya mungkin sudah dipakai pembeli lain.
-        if ($lama['status'] === 'ditolak' && $status !== 'ditolak') {
-            if ($sudahDiundi || $pAkt === null) {
-                return ['ok' => false, 'error' => 'Pesanan ditolak dari putaran yang sudah lewat tidak bisa diaktifkan lagi.'];
+        // Menghapus peserta setelah undian (mis. dana dikembalikan) tidak mengubah hasil yang sudah
+        // tercatat, dan undian ulang tetap terkunci oleh daftar peserta tersimpan. Namun status sah
+        // hanya boleh turun ke Ditolak / Dana dikembalikan — bukan ke status lain.
+        if (!$putaranGagal && $sudahDiundi && $sahLama && !$sahBaru && !in_array($status, STATUS_BEBAS_KUPON, true)) {
+            return ['ok' => false, 'error' => 'Putaran pesanan ini sudah diundi. Status sah hanya bisa diubah ke "Ditolak" atau "Dana dikembalikan" untuk pencatatan.'];
+        }
+        // Mengaktifkan lagi pesanan yang ditolak / dananya sudah dikembalikan:
+        // nomor kuponnya mungkin sudah dipakai pembeli lain.
+        if (in_array($lama['status'], STATUS_BEBAS_KUPON, true) && !in_array($status, STATUS_BEBAS_KUPON, true)) {
+            if (($sudahDiundi && !$putaranGagal) || $pAkt === null) {
+                return ['ok' => false, 'error' => 'Pesanan dari putaran yang sudah lewat tidak bisa diaktifkan lagi.'];
             }
             $pakai = [];
             foreach (db_all(
-                'SELECT `kupon` FROM ' . t('pesanan') . ' WHERE `produk_id` = ? AND `putaran` = ? AND `status` <> ? AND `id` <> ?',
-                [$lama['produk_id'], (int) $lama['putaran'], 'ditolak', $id]
+                'SELECT `kupon` FROM ' . t('pesanan') . ' WHERE `produk_id` = ? AND `putaran` = ? AND `status` NOT IN (?, ?) AND `id` <> ?',
+                [$lama['produk_id'], (int) $lama['putaran'], ...STATUS_BEBAS_KUPON, $id]
             ) as $r) {
                 foreach (db_json_list($r['kupon']) as $n) {
                     $pakai[(int) $n] = true;
@@ -1072,13 +1152,25 @@ function pesanan_set_status(string $id, string $status, string $catatan = '', st
             }
             $bentrok = array_values(array_filter($lama['kupon'], static fn(int $n): bool => isset($pakai[$n])));
             if ($bentrok) {
-                return ['ok' => false, 'error' => 'Nomor kupon ' . implode(', ', $bentrok) . ' sudah dipakai pesanan lain setelah pesanan ini ditolak. Pesanan tidak bisa diaktifkan lagi; minta pembeli memesan ulang atau kembalikan dananya.'];
+                return ['ok' => false, 'error' => 'Nomor kupon ' . implode(', ', $bentrok) . ' sudah dipakai pesanan lain setelah pesanan ini dilepas. Pesanan tidak bisa diaktifkan lagi; minta pembeli memesan ulang atau kembalikan dananya.'];
             }
         }
         if ($status === 'dibayar') {
             db_run(
-                'UPDATE ' . t('pesanan') . ' SET `status` = ?, `catatan_admin` = ?, `resi` = ?, `verified_at` = ? WHERE `id` = ?',
+                'UPDATE ' . t('pesanan') . ' SET `status` = ?, `catatan_admin` = ?, `resi` = ?, `verified_at` = ?, `refund_at` = NULL WHERE `id` = ?',
                 [$status, $catatan, $resi, date('Y-m-d H:i:s'), $id]
+            );
+        } elseif ($status === 'refund') {
+            // Cap waktu pengembalian dana dipertahankan bila sudah pernah dicatat.
+            db_run(
+                'UPDATE ' . t('pesanan') . ' SET `status` = ?, `catatan_admin` = ?, `resi` = ?, `refund_at` = COALESCE(`refund_at`, ?) WHERE `id` = ?',
+                [$status, $catatan, $resi, date('Y-m-d H:i:s'), $id]
+            );
+        } elseif ($sahBaru) {
+            // Koreksi dari refund ke status sah berarti pengembalian dana dibatalkan.
+            db_run(
+                'UPDATE ' . t('pesanan') . ' SET `status` = ?, `catatan_admin` = ?, `resi` = ?, `refund_at` = NULL WHERE `id` = ?',
+                [$status, $catatan, $resi, $id]
             );
         } else {
             db_run('UPDATE ' . t('pesanan') . ' SET `status` = ?, `catatan_admin` = ?, `resi` = ? WHERE `id` = ?', [$status, $catatan, $resi, $id]);
@@ -1188,11 +1280,16 @@ function pesanan_kedaluwarsa(): int
 /** Jumlah pesanan "menunggu" (belum diverifikasi) pada satu putaran produk. */
 function pesanan_menunggu_putaran(string $produkId, int $putaran): int
 {
-    $n = 0;
+    $n          = 0;
+    $produkDemo = produk_demo_flag($produkId);
     foreach (pesanan_all() as $o) {
-        if ($o['produk_id'] === $produkId && $o['putaran'] === $putaran && $o['status'] === 'menunggu') {
-            $n++;
+        if ($o['produk_id'] !== $produkId || $o['putaran'] !== $putaran || $o['status'] !== 'menunggu') {
+            continue;
         }
+        if (!empty($o['demo']) && !$produkDemo) {
+            continue; // pesanan contoh tidak boleh menahan undian produk nyata
+        }
+        $n++;
     }
     return $n;
 }
@@ -1235,6 +1332,11 @@ function undian_all(bool $reload = false): array
                     'order_kode'     => (string) ($u['order_kode'] ?? ''),
                     'tanggal'        => (string) ($u['tanggal'] ?? ''),
                     'peringkat'      => max(1, (int) ($u['peringkat'] ?? 1)),
+                    'demo'           => !empty($u['demo']),
+                    'beacon_round'   => (int) ($u['beacon_round'] ?? 0),
+                    'beacon_random'  => (string) ($u['beacon_random'] ?? ''),
+                    'beacon_sig'     => (string) ($u['beacon_sig'] ?? ''),
+                    'beacon_sumber'  => (int) ($u['beacon_sumber'] ?? 0),
                 ];
             }
         }
@@ -1263,19 +1365,42 @@ function undian_produk(string $produkId, int $limit = 5): array
 /**
  * Seed rahasia satu putaran. Dibuat sekali (saat putaran mulai / pesanan pertama) dan tidak pernah berubah,
  * sehingga undian tidak bisa "diulang sampai cocok": membatalkan lalu mengundi ulang memberi hasil yang sama.
- * Disimpan di tabel settings (tanpa perubahan skema).
+ * Disimpan di tabel settings bersama komitmen SHA-256-nya.
+ *
+ * Bila komitmen sudah pernah diumumkan tetapi seed-nya hilang, seed TIDAK dibuat ulang: hasil undian akan
+ * berbeda dari yang dijanjikan. Fungsi mengembalikan '' dan pemanggil wajib menggagalkan undian.
  */
 function undian_seed(string $produkId, int $putaran): string
 {
-    $key  = 'seed:' . $produkId . ':' . $putaran;
-    $seed = (string) db_val('SELECT `v` FROM ' . t('settings') . ' WHERE `k` = ?', [$key]);
-    if ($seed === '') {
-        // Bila dua permintaan bersamaan membuat seed, yang pertama menang; nilai kosong selalu diganti.
+    $kunciSeed = 'seed:' . $produkId . ':' . $putaran;
+    $kunciKom  = 'komitmen:' . $produkId . ':' . $putaran;
+    $seed = (string) db_val('SELECT `v` FROM ' . t('settings') . ' WHERE `k` = ?', [$kunciSeed]);
+    if ($seed !== '') {
+        // Seed lama (sebelum ada komitmen tersimpan): catat komitmennya sekarang agar bisa dibandingkan nanti.
+        $kom = (string) db_val('SELECT `v` FROM ' . t('settings') . ' WHERE `k` = ?', [$kunciKom]);
+        if ($kom === '') {
+            db_run(
+                'INSERT IGNORE INTO ' . t('settings') . ' (`k`, `v`) VALUES (?, ?)',
+                [$kunciKom, hash('sha256', $seed)]
+            );
+        }
+        return $seed;
+    }
+    // Komitmen ada tetapi seed hilang → jangan membuat seed baru (hasil akan menyimpang dari komitmen publik).
+    if ((string) db_val('SELECT `v` FROM ' . t('settings') . ' WHERE `k` = ?', [$kunciKom]) !== '') {
+        return '';
+    }
+    // Bila dua permintaan bersamaan membuat seed, yang pertama menang; nilai kosong selalu diganti.
+    db_run(
+        'INSERT INTO ' . t('settings') . ' (`k`, `v`) VALUES (?, ?) ON DUPLICATE KEY UPDATE `v` = IF(`v` = \'\', VALUES(`v`), `v`)',
+        [$kunciSeed, bin2hex(random_bytes(32))]
+    );
+    $seed = (string) db_val('SELECT `v` FROM ' . t('settings') . ' WHERE `k` = ?', [$kunciSeed]);
+    if ($seed !== '') {
         db_run(
-            'INSERT INTO ' . t('settings') . ' (`k`, `v`) VALUES (?, ?) ON DUPLICATE KEY UPDATE `v` = IF(`v` = \'\', VALUES(`v`), `v`)',
-            [$key, bin2hex(random_bytes(32))]
+            'INSERT IGNORE INTO ' . t('settings') . ' (`k`, `v`) VALUES (?, ?)',
+            [$kunciKom, hash('sha256', $seed)]
         );
-        $seed = (string) db_val('SELECT `v` FROM ' . t('settings') . ' WHERE `k` = ?', [$key]);
     }
     return $seed;
 }
@@ -1292,12 +1417,12 @@ function undian_peserta_tersimpan(string $produkId, int $putaran): string
     return (string) db_val('SELECT `v` FROM ' . t('settings') . ' WHERE `k` = ?', ['peserta:' . $produkId . ':' . $putaran]);
 }
 
-/** Hapus seed & daftar peserta milik produk (saat produk/data contoh dihapus). */
+/** Hapus seed, komitmen, kunci beacon & daftar peserta milik produk (saat produk/data contoh dihapus). */
 function undian_seed_hapus(string $produkId): void
 {
     db_run(
-        'DELETE FROM ' . t('settings') . ' WHERE `k` LIKE ? OR `k` LIKE ? OR `k` LIKE ?',
-        ['seed:' . $produkId . ':%', 'peserta:' . $produkId . ':%', 'jadwal:' . $produkId . ':%']
+        'DELETE FROM ' . t('settings') . ' WHERE `k` LIKE ? OR `k` LIKE ? OR `k` LIKE ? OR `k` LIKE ? OR `k` LIKE ?',
+        ['seed:' . $produkId . ':%', 'komitmen:' . $produkId . ':%', 'beacon:' . $produkId . ':%', 'peserta:' . $produkId . ':%', 'jadwal:' . $produkId . ':%']
     );
     db_run(
         'DELETE FROM ' . t('settings') . ' WHERE `k` LIKE ?',
@@ -1305,9 +1430,19 @@ function undian_seed_hapus(string $produkId): void
     );
 }
 
-/** Komitmen publik = SHA-256 dari seed. Ditampilkan sebelum undian; seed dibuka setelah undian. */
+/**
+ * Komitmen publik = SHA-256 dari seed. Ditampilkan sebelum undian; seed dibuka setelah undian.
+ * Komitmen dibaca dari penyimpanan (bukan dihitung ulang tiap tampil) supaya tidak bisa berubah bila seed hilang.
+ */
 function undian_komitmen(string $produkId, int $putaran): string
 {
+    $kom = (string) db_val(
+        'SELECT `v` FROM ' . t('settings') . ' WHERE `k` = ?',
+        ['komitmen:' . $produkId . ':' . $putaran]
+    );
+    if ($kom !== '') {
+        return $kom;
+    }
     $seed = undian_seed_ada($produkId, $putaran);
     return $seed !== '' ? hash('sha256', $seed) : '';
 }
@@ -1324,19 +1459,46 @@ function undian_seed_terbuka(string $produkId, int $putaran): string
 }
 
 /**
- * Pilih pemenang secara deterministik dari seed dan daftar nomor kupon sah.
+ * Pilih pemenang secara deterministik dari seed, nilai beacon publik (bila ada), dan daftar nomor kupon sah.
  * Rumus (bisa dihitung ulang siapa saja):
  *   daftar  = nomor kupon sah, diurutkan naik, digabung dengan koma
- *   h       = SHA-256( seed + "|" + daftar )
+ *   h       = SHA-256( seed + "|" + beacon + "|" + daftar )   ; tanpa beacon: SHA-256( seed + "|" + daftar )
  *   indeks  = (7 digit heksa pertama h sebagai bilangan) mod jumlah_kupon_sah
  *   pemenang = daftar[indeks]
  * @param list<int> $nomor
  */
-function undian_pilih_indeks(string $seed, array $nomor): int
+function undian_pilih_indeks(string $seed, array $nomor, string $beacon = ''): int
 {
     sort($nomor, SORT_NUMERIC);
-    $h = hash('sha256', $seed . '|' . implode(',', $nomor));
+    $teks = implode(',', $nomor);
+    $h = $beacon === ''
+        ? hash('sha256', $seed . '|' . $teks)
+        : hash('sha256', $seed . '|' . $beacon . '|' . $teks);
     return (int) (hexdec(substr($h, 0, 7)) % count($nomor));
+}
+
+/**
+ * Kumpulkan kupon sah satu putaran (urut nomor) beserta jumlah pesanan sahnya.
+ * @return array{peserta:list<array{nomor:int,order:array}>,orders:int}
+ */
+function undian_kumpulkan(array $p, int $putaran): array
+{
+    $demoSql = !empty($p['demo']) ? '' : ' AND `demo` = 0';
+    $sah     = STATUS_SAH;
+    $peserta = [];
+    $orders  = 0;
+    foreach (db_all(
+        'SELECT * FROM ' . t('pesanan') . ' WHERE `produk_id` = ? AND `putaran` = ? AND `status` IN (' . implode(', ', array_fill(0, count($sah), '?')) . ')' . $demoSql . ' ORDER BY `created_at` DESC',
+        [$p['id'], $putaran, ...$sah]
+    ) as $o) {
+        $o = pesanan_normalize(pesanan_dari_db($o));
+        $orders++;
+        foreach ($o['kupon'] as $n) {
+            $peserta[] = ['nomor' => $n, 'order' => $o];
+        }
+    }
+    usort($peserta, static fn(array $a, array $b): int => $a['nomor'] <=> $b['nomor']);
+    return ['peserta' => $peserta, 'orders' => $orders];
 }
 
 /**
@@ -1345,9 +1507,11 @@ function undian_pilih_indeks(string $seed, array $nomor): int
  * dan tidak ada lagi pesanan "menunggu" pada putaran itu, supaya pembeli yang sudah membayar tidak tertinggal.
  * Peserta = semua nomor kupon dari pesanan yang pembayarannya sah; pemenang dipilih dari seed komitmen.
  * Setelah diundi, produk membuka putaran baru dengan kupon mulai nomor 001.
- * @return array{ok:bool,error?:string,row?:array}
+ * $tungguBeacon = 0 dipakai undian otomatis pada denyut halaman: beacon tidak ditunggu sampai terbit,
+ * undian diselesaikan pada denyut berikutnya (pengunjung tidak ikut menunggu ±30 detik).
+ * @return array{ok:bool,error?:string,row?:array,menunggu_beacon?:bool}
  */
-function undian_undi(string $produkId, bool $tutupAwal = false): array
+function undian_undi(string $produkId, bool $tutupAwal = false, int $tungguBeacon = -1): array
 {
     $p0 = produk_get($produkId);
     if (!$p0) {
@@ -1355,9 +1519,62 @@ function undian_undi(string $produkId, bool $tutupAwal = false): array
     }
     // Buat seed sebelum transaksi (biasanya sudah ada sejak putaran dibuka).
     $seed = undian_seed((string) $p0['id'], (int) $p0['putaran']);
+    if ($seed === '') {
+        return ['ok' => false, 'error' => 'Data seed undian putaran ini tidak utuh (komitmen pernah diumumkan tetapi seed hilang). Undian tidak dijalankan agar hasil tidak menyimpang dari komitmen publik. Hubungi pengelola.'];
+    }
+    $komitmen = undian_komitmen((string) $p0['id'], (int) $p0['putaran']);
+    if ($komitmen !== '' && !hash_equals($komitmen, hash('sha256', $seed))) {
+        return ['ok' => false, 'error' => 'Seed undian tidak cocok dengan komitmen yang sudah diumumkan. Undian dihentikan.'];
+    }
+    // Putaran yang belum ditutup tidak perlu beacon — dan tidak boleh mengunci beacon lebih awal.
+    if ($p0['status'] !== 'siap-undi' && !($tutupAwal && $p0['status'] === 'aktif')) {
+        return ['ok' => false, 'error' => 'Kupon putaran ini belum habis. Tunggu kupon habis, atau pilih "Tutup lebih awal & undi".'];
+    }
+
+    // 1) Bekukan daftar peserta LEBIH DULU. Sesudah ini, status pesanan yang mengubah daftar
+    //    akan menggagalkan undian, sehingga nilai beacon yang (belakangan) terbit tidak bisa
+    //    dipakai untuk mengatur siapa yang ikut sebelum hasil dihitung.
+    $putaran0  = (int) $p0['putaran'];
+    $demoSql0  = !empty($p0['demo']) ? '' : ' AND `demo` = 0';
+    $menunggu0 = (int) db_val(
+        'SELECT COUNT(*) FROM ' . t('pesanan') . ' WHERE `produk_id` = ? AND `putaran` = ? AND `status` = ?' . $demoSql0,
+        [$p0['id'], $putaran0, 'menunggu']
+    );
+    if ($menunggu0 > 0) {
+        return ['ok' => false, 'error' => 'Masih ada ' . $menunggu0 . ' pesanan menunggu verifikasi pada putaran ini. Verifikasi atau tolak dulu agar tidak ada pembeli yang tertinggal.'];
+    }
+    $kumpul0 = undian_kumpulkan($p0, $putaran0);
+    if (!$kumpul0['peserta']) {
+        return ['ok' => false, 'error' => 'Belum ada kupon dengan pembayaran sah pada putaran ini. Verifikasi pembayaran peserta lebih dulu.'];
+    }
+    $daftar0  = implode(',', array_map(static fn(array $x): int => (int) $x['nomor'], $kumpul0['peserta']));
+    $kunciPes0 = 'peserta:' . $p0['id'] . ':' . $putaran0;
+    $lamaPes0  = (string) db_val('SELECT `v` FROM ' . t('settings') . ' WHERE `k` = ?', [$kunciPes0]);
+    if ($lamaPes0 !== '' && $lamaPes0 !== $daftar0) {
+        return ['ok' => false, 'error' => 'Daftar kupon sah berbeda dari saat putaran ini pertama kali diundi. Kembalikan status pesanan seperti semula sebelum mengundi ulang.'];
+    }
+    if ($lamaPes0 === '') {
+        db_run(
+            'INSERT INTO ' . t('settings') . ' (`k`, `v`) VALUES (?, ?) ON DUPLICATE KEY UPDATE `v` = VALUES(`v`)',
+            [$kunciPes0, $daftar0]
+        );
+    }
+
+    // 2) Beacon acak publik: putaran beacon dikunci setelah daftar beku dan nilainya belum terbit,
+    //    sehingga hasil tidak bisa diarahkan. Bila dimatikan → null (rumus lama).
+    $siapBeacon = beacon_siapkan((string) $p0['id'], $putaran0, $tungguBeacon);
+    if (empty($siapBeacon['ok'])) {
+        return [
+            'ok'     => false,
+            'error'  => (string) ($siapBeacon['error'] ?? 'Beacon acak publik belum siap.'),
+            'menunggu_beacon' => !empty($siapBeacon['belum']),
+        ];
+    }
+    $beacon = $siapBeacon['beacon'] ?? null;
+    $beaconNilai = $beacon === null ? '' : (string) $beacon['random'];
 
     try {
-        $hasil = db_tx(static function () use ($p0, $tutupAwal, $seed): array {
+        $hasil = db_tx(static function () use ($p0, $tutupAwal, $seed, $beacon, $beaconNilai): array {
             // Kunci produk agar undian yang sama tidak bisa dijalankan dua kali bersamaan.
             $r = db_one('SELECT * FROM ' . t('produk') . ' WHERE `id` = ? FOR UPDATE', [$p0['id']]);
             if (!$r) {
@@ -1372,30 +1589,26 @@ function undian_undi(string $produkId, bool $tutupAwal = false): array
             if ($p['status'] !== 'siap-undi' && !($tutupAwal && $p['status'] === 'aktif')) {
                 return ['ok' => false, 'error' => 'Kupon putaran ini belum habis. Tunggu kupon habis, atau pilih "Tutup lebih awal & undi".'];
             }
+            $demoSql = !empty($p['demo']) ? '' : ' AND `demo` = 0';
             $menunggu = (int) db_val(
-                'SELECT COUNT(*) FROM ' . t('pesanan') . ' WHERE `produk_id` = ? AND `putaran` = ? AND `status` = ?',
+                'SELECT COUNT(*) FROM ' . t('pesanan') . ' WHERE `produk_id` = ? AND `putaran` = ? AND `status` = ?' . $demoSql,
                 [$p['id'], $putaran, 'menunggu']
             );
             if ($menunggu > 0) {
                 return ['ok' => false, 'error' => 'Masih ada ' . $menunggu . ' pesanan menunggu verifikasi pada putaran ini. Verifikasi atau tolak dulu agar tidak ada pembeli yang tertinggal.'];
             }
 
-            $peserta = [];
-            $orders  = 0;
-            $sah     = STATUS_SAH;
-            $rows    = db_all(
-                'SELECT * FROM ' . t('pesanan') . ' WHERE `produk_id` = ? AND `putaran` = ? AND `status` IN (' . implode(', ', array_fill(0, count($sah), '?')) . ') ORDER BY `created_at` DESC',
-                [$p['id'], $putaran, ...$sah]
-            );
-            foreach ($rows as $o) {
-                $o = pesanan_normalize(pesanan_dari_db($o));
-                $orders++;
-                foreach ($o['kupon'] as $n) {
-                    $peserta[] = ['nomor' => $n, 'order' => $o];
-                }
-            }
+            $kumpul  = undian_kumpulkan($p, $putaran);
+            $peserta = $kumpul['peserta'];
+            $orders  = $kumpul['orders'];
             if (!$peserta) {
                 return ['ok' => false, 'error' => 'Belum ada kupon dengan pembayaran sah pada putaran ini. Verifikasi pembayaran peserta lebih dulu.'];
+            }
+            // Minimum kupon sah yang dijanjikan di halaman produk. "Tutup lebih awal & undi" tetap boleh
+            // melewati minimum (keputusan pengelola), tetapi undian biasa tidak.
+            $minimum = max(1, (int) $p['kupon_min']);
+            if (empty($p['demo']) && count($peserta) < $minimum && !$tutupAwal) {
+                return ['ok' => false, 'error' => 'Kupon sah baru ' . count($peserta) . ' dari minimum ' . $minimum . ' untuk putaran ini. Tunggu kupon bertambah, tandai putaran gagal, atau gunakan "Tutup lebih awal & undi" bila memang disengaja.'];
             }
 
             // Urutkan menurut nomor kupon agar hasil bisa dihitung ulang dari daftar publik.
@@ -1420,7 +1633,7 @@ function undian_undi(string $produkId, bool $tutupAwal = false): array
             $n       = min((int) $p['jumlah_pemenang'], count($peserta));
             for ($k = 1; $k <= $n; $k++) {
                 $nomorSisa = array_map(static fn(array $x): int => (int) $x['nomor'], $sisa);
-                $idx       = undian_pilih_indeks($k === 1 ? $seed : $seed . '|' . $k, $nomorSisa);
+                $idx       = undian_pilih_indeks($k === 1 ? $seed : $seed . '|' . $k, $nomorSisa, $beaconNilai);
                 $pilih     = $sisa[$idx];
                 array_splice($sisa, $idx, 1);
                 $order = $pilih['order'];
@@ -1441,6 +1654,11 @@ function undian_undi(string $produkId, bool $tutupAwal = false): array
                     'tanggal'        => $tanggal,
                     'peringkat'      => $k,
                     'hasil'          => 'menang',
+                    'demo'           => !empty($p['demo']),
+                    'beacon_round'   => $beacon === null ? 0 : (int) $beacon['round'],
+                    'beacon_random'  => $beaconNilai,
+                    'beacon_sig'     => $beacon === null ? '' : (string) $beacon['signature'],
+                    'beacon_sumber'  => $beacon === null ? 0 : (int) $beacon['sumber'],
                 ];
                 undian_tulis_baru($row);
                 $menang[] = $row;
@@ -1453,7 +1671,7 @@ function undian_undi(string $produkId, bool $tutupAwal = false): array
                 ['jadwal:' . $p['id'] . ':' . $putaran, (string) json_encode(['mulai' => $p['mulai'], 'selesai' => $p['selesai']])]
             );
             db_run(
-                'UPDATE ' . t('produk') . ' SET `putaran` = `putaran` + 1, `updated_at` = ?, `mulai` = ?, `selesai` = ?, `status` = ? WHERE `id` = ?',
+                'UPDATE ' . t('produk') . ' SET `putaran` = `putaran` + 1, `updated_at` = ?, `mulai` = ?, `selesai` = ?, `tutup_manual` = 0, `status` = ? WHERE `id` = ?',
                 [$tanggal, db_tgl($mulaiBaru), db_tgl($selesaiBaru), $p['relist'] ? 'aktif' : 'selesai', $p['id']]
             );
             return ['ok' => true, 'row' => $menang[0], 'semua' => $menang, 'produk' => $p];
@@ -1469,6 +1687,8 @@ function undian_undi(string $produkId, bool $tutupAwal = false): array
     $row = $hasil['row'];
     produk_all(true);
     undian_all(true);
+    // Putaran lama selesai: penghitung salah jawabnya tidak dipakai lagi.
+    salah_jawab_bersih((string) $p['id'], (int) $p['putaran']);
     // Siapkan komitmen putaran berikutnya sejak sekarang (sebelum kupon pertamanya terjual).
     try {
         undian_seed((string) $p['id'], (int) $row['putaran'] + 1);
@@ -1502,6 +1722,11 @@ function undian_tulis_baru(array $row): void
         'pemenang_nama' => (string) $row['pemenang_nama'], 'pemenang_wa' => (string) $row['pemenang_wa'],
         'pemenang_kota' => (string) $row['pemenang_kota'], 'order_kode' => (string) $row['order_kode'], 'tanggal' => (string) $row['tanggal'],
         'peringkat' => (int) ($row['peringkat'] ?? 1), 'hasil' => (string) ($row['hasil'] ?? 'menang'),
+        'demo' => !empty($row['demo']) ? 1 : 0,
+        'beacon_round' => (int) ($row['beacon_round'] ?? 0),
+        'beacon_random' => (string) ($row['beacon_random'] ?? ''),
+        'beacon_sig' => (string) ($row['beacon_sig'] ?? ''),
+        'beacon_sumber' => (int) ($row['beacon_sumber'] ?? 0),
     ];
     db_run(
         'INSERT INTO ' . t('undian') . ' (`' . implode('`, `', array_keys($kol)) . '`) VALUES (' . implode(', ', array_fill(0, count($kol), '?')) . ')',
@@ -1544,7 +1769,7 @@ function undian_batal(string $undianId): array
         $lalu = json_decode((string) db_val('SELECT `v` FROM ' . t('settings') . ' WHERE `k` = ?', ['jadwal:' . $p['id'] . ':' . (int) $target['putaran']]), true);
         $lalu = is_array($lalu) ? $lalu : ['mulai' => $p['mulai'], 'selesai' => $p['selesai']];
         db_run(
-            'UPDATE ' . t('produk') . ' SET `putaran` = GREATEST(1, `putaran` - 1), `status` = IF(`status` IN (?, ?), ?, `status`), `mulai` = ?, `selesai` = ? WHERE `id` = ?',
+            'UPDATE ' . t('produk') . ' SET `putaran` = GREATEST(1, `putaran` - 1), `tutup_manual` = 1, `status` = IF(`status` IN (?, ?), ?, `status`), `mulai` = ?, `selesai` = ? WHERE `id` = ?',
             ['aktif', 'selesai', 'siap-undi', db_tgl((string) ($lalu['mulai'] ?? '')), db_tgl((string) ($lalu['selesai'] ?? '')), $p['id']]
         );
         return true;
@@ -1578,7 +1803,10 @@ function statistik(): array
         if ($p['status'] === 'siap-undi') {
             $siap++;
         }
-        $kupon += kupon_terjual($p);
+        // Kupon produk contoh tidak dihitung sebagai penjualan nyata.
+        if (empty($p['demo'])) {
+            $kupon += kupon_terjual($p);
+        }
     }
     if ($unggulan === null) {
         foreach ($produk as $p) {
@@ -1588,28 +1816,52 @@ function statistik(): array
             }
         }
     }
-    $orders   = pesanan_all();
-    $menunggu = 0;
-    $omzet    = 0;
+    $orders       = pesanan_all();
+    $menunggu     = 0;
+    $menungguDemo = 0;
+    $omzet        = 0;
+    $refund       = 0;
+    $nilaiRefund  = 0;
     foreach ($orders as $o) {
         if ($o['status'] === 'menunggu') {
-            $menunggu++;
+            if (!empty($o['demo'])) {
+                $menungguDemo++;
+            } else {
+                $menunggu++;
+            }
         }
-        if (in_array($o['status'], STATUS_SAH, true)) {
+        if (in_array($o['status'], STATUS_SAH, true) && empty($o['demo'])) {
             $omzet += $o['total'];
+        }
+        if ($o['status'] === 'refund') {
+            $refund++;
+            $nilaiRefund += $o['total'];
+        }
+    }
+    $pemenang     = 0;
+    $pemenangDemo = 0;
+    foreach (undian_all() as $u) {
+        if (!empty($u['demo'])) {
+            $pemenangDemo++;
+        } else {
+            $pemenang++;
         }
     }
     return [
-        'produk'   => count($produk),
-        'aktif'    => $aktif,
-        'siap'     => $siap,
-        'kupon'    => $kupon,
-        'pesanan'  => count($orders),
-        'menunggu' => $menunggu,
-        'omzet'    => $omzet,
-        'undian'   => count(undian_all()),
-        'pemenang' => count(undian_all()),
-        'unggulan' => $unggulan,
+        'produk'        => count($produk),
+        'aktif'         => $aktif,
+        'siap'          => $siap,
+        'kupon'         => $kupon,
+        'pesanan'       => count($orders),
+        'menunggu'      => $menunggu,
+        'menunggu_demo' => $menungguDemo,
+        'omzet'         => $omzet,
+        'refund'        => $refund,
+        'nilai_refund'  => $nilaiRefund,
+        'undian'        => $pemenang,
+        'pemenang'      => $pemenang,
+        'pemenang_demo' => $pemenangDemo,
+        'unggulan'      => $unggulan,
     ];
 }
 

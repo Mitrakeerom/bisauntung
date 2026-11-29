@@ -327,6 +327,7 @@ function seed_contoh_undian(): void
         'pemenang_kota'  => 'Sentani, Jayapura',
         'order_kode'     => KODE_PREFIX . '-DEMO-0009',
         'tanggal'        => date('Y-m-d H:i:s', time() - 6 * 86400),
+        'demo'           => true,
     ]);
     undian_all(true);
 }

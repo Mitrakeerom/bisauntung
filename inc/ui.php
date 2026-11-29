@@ -69,6 +69,9 @@ function kartu_produk(array $p): string
     $html .= '</div>';
 
     $html .= '<div class="pcard-body">';
+    if (!empty($p['demo'])) {
+        $html .= '<span class="badge b-demo">' . icon('info', 11) . 'Produk contoh</span> ';
+    }
     $html .= '<h3 class="pcard-title">' . e((string) $p['nama']) . '</h3>';
     if ((string) $p['ringkasan'] !== '') {
         $html .= '<p class="pcard-desc">' . e(cut((string) $p['ringkasan'], 88)) . '</p>';
@@ -209,6 +212,9 @@ function kartu_pemenang(array $u): string
         . ((int) ($u['peringkat'] ?? 1) > 1 || undian_jumlah_pemenang($u) > 1 ? ' · pemenang ke-' . (int) ($u['peringkat'] ?? 1) : '') . '</span>';
     $html .= '<span class="win-date">' . e(tanggal_id($u['tanggal'])) . '</span>';
     $html .= '</div>';
+    if (!empty($u['demo'])) {
+        $html .= '<p style="margin:0 0 8px"><span class="badge b-demo">' . icon('info', 11) . 'Contoh</span></p>';
+    }
     $html .= '<h3 class="win-prize">' . e((string) ($u['hadiah'] !== '' ? $u['hadiah'] : $u['produk_nama'])) . '</h3>';
     $html .= '<p class="win-product">' . e((string) $u['produk_nama']) . ' · putaran ' . (int) $u['putaran'] . ' · ' . num((int) $u['jumlah_kupon']) . ' kupon</p>';
     $html .= '<div class="win-person">';
@@ -219,11 +225,24 @@ function kartu_pemenang(array $u): string
     $seed   = undian_seed_terbuka((string) $u['produk_id'], (int) $u['putaran']);
     $daftar = undian_peserta_tersimpan((string) $u['produk_id'], (int) $u['putaran']);
     if ($seed !== '' && $daftar !== '') {
+        $kom    = undian_komitmen((string) $u['produk_id'], (int) $u['putaran']);
+        $kom    = $kom !== '' ? $kom : hash('sha256', $seed);
         $html .= '<details class="small dim" style="margin-top:10px;word-break:break-all"><summary>Verifikasi hasil</summary>';
-        $html .= '<p style="margin:6px 0 0">Komitmen (SHA-256 seed): <code>' . e(hash('sha256', $seed)) . '</code></p>';
+        $html .= '<p style="margin:6px 0 0">Komitmen (SHA-256 seed): <code>' . e($kom) . '</code></p>';
         $html .= '<p style="margin:4px 0 0">Seed: <code>' . e($seed) . '</code></p>';
         $html .= '<p style="margin:4px 0 0">Kupon sah: <code>' . e($daftar) . '</code></p>';
-        $html .= '<p style="margin:4px 0 0">Rumus: h = SHA-256(seed + "|" + daftar kupon); indeks = 7 digit heksa pertama h (sebagai bilangan) mod jumlah kupon sah; pemenang = kupon ke-indeks (mulai 0).</p>';
+        if ((int) ($u['beacon_round'] ?? 0) > 0) {
+            $html .= '<p style="margin:4px 0 0">Beacon publik (drand) putaran ' . (int) $u['beacon_round'] . ': <code>' . e((string) $u['beacon_random']) . '</code></p>';
+            if ((string) ($u['beacon_sig'] ?? '') !== '') {
+                $html .= '<p style="margin:4px 0 0">Tanda tangan beacon: <code>' . e((string) $u['beacon_sig']) . '</code></p>';
+            }
+            $html .= '<p style="margin:4px 0 0">Periksa di <code>https://api.drand.sh/public/' . (int) $u['beacon_round'] . '</code>'
+                . ((int) ($u['beacon_sumber'] ?? 0) > 1 ? ' (disepakati ' . (int) $u['beacon_sumber'] . ' sumber)' : '') . '.</p>';
+            $html .= '<p style="margin:4px 0 0">Rumus: h = SHA-256(seed + "|" + beacon + "|" + daftar kupon); indeks = 7 digit heksa pertama h (sebagai bilangan) mod jumlah kupon sah; pemenang = kupon ke-indeks (mulai 0).</p>';
+        } else {
+            $html .= '<p style="margin:4px 0 0">Rumus: h = SHA-256(seed + "|" + daftar kupon); indeks = 7 digit heksa pertama h (sebagai bilangan) mod jumlah kupon sah; pemenang = kupon ke-indeks (mulai 0).</p>';
+            $html .= '<p style="margin:4px 0 0">Undian ini tidak memakai beacon acak eksternal.</p>';
+        }
         if (undian_jumlah_pemenang($u) > 1) {
             $html .= '<p style="margin:4px 0 0">Pemenang ke-k (k ≥ 2): rumus yang sama dengan seed diganti seed + "|" + k, dan daftar kupon tanpa kupon pemenang sebelumnya.</p>';
         }

@@ -219,6 +219,15 @@ function notif_status(array $o, string $status): void
         case 'selesai':
             $pesan = tpl_isi('selesai', ['kode' => $kode, 'tautan' => $tautan]);
             break;
+        case 'refund':
+            $pesan = tpl_isi('refund', [
+                'kode'          => $kode,
+                'catatan'       => $catatan,
+                'baris_catatan' => $catatan !== '' ? "\nKeterangan: " . cut($catatan, 160) : '',
+                'tautan'        => $tautan,
+                'wa_admin'      => site_wa_link(),
+            ]);
+            break;
         case 'ditolak':
             $pesan = tpl_isi('ditolak', [
                 'kode'           => $kode,

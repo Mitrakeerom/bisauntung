@@ -12,7 +12,7 @@
 declare(strict_types=1);
 
 const DB_CONFIG_FILE    = __DIR__ . '/db.local.php';
-const DB_SCHEMA_VERSION = '5';
+const DB_SCHEMA_VERSION = '7';
 
 function db_config(): array
 {
@@ -193,6 +193,7 @@ function db_schema(): array
             `status` VARCHAR(16) NOT NULL DEFAULT \'draf\',
             `unggulan` TINYINT(1) NOT NULL DEFAULT 0,
             `demo` TINYINT(1) NOT NULL DEFAULT 0,
+            `tutup_manual` TINYINT(1) NOT NULL DEFAULT 0,
             `mulai` DATETIME NULL DEFAULT NULL,
             `selesai` DATETIME NULL DEFAULT NULL,
             `kupon_min` INT NOT NULL DEFAULT 0,
@@ -233,6 +234,7 @@ function db_schema(): array
             `resi` VARCHAR(80) NOT NULL DEFAULT \'\',
             `created_at` DATETIME NOT NULL,
             `verified_at` DATETIME NULL DEFAULT NULL,
+            `refund_at` DATETIME NULL DEFAULT NULL,
             `demo` TINYINT(1) NOT NULL DEFAULT 0,
             PRIMARY KEY (`id`),
             UNIQUE KEY `kode` (`kode`),
@@ -263,6 +265,11 @@ function db_schema(): array
             `tanggal` DATETIME NOT NULL,
             `peringkat` INT NOT NULL DEFAULT 1,
             `hasil` VARCHAR(10) NOT NULL DEFAULT \'menang\',
+            `demo` TINYINT(1) NOT NULL DEFAULT 0,
+            `beacon_round` INT NOT NULL DEFAULT 0,
+            `beacon_random` VARCHAR(64) NOT NULL DEFAULT \'\',
+            `beacon_sig` VARCHAR(200) NOT NULL DEFAULT \'\',
+            `beacon_sumber` TINYINT NOT NULL DEFAULT 0,
             PRIMARY KEY (`id`),
             KEY `produk` (`produk_id`, `putaran`),
             KEY `tanggal` (`tanggal`)
@@ -393,6 +400,10 @@ function db_upgrade(): void
             'undi_otomatis'   => 'TINYINT(1) NOT NULL DEFAULT 0',
             'relist'          => 'TINYINT(1) NOT NULL DEFAULT 1',
             'pertanyaan'      => 'TEXT NULL',
+            'tutup_manual'    => 'TINYINT(1) NOT NULL DEFAULT 0',
+        ],
+        'pesanan' => [
+            'refund_at' => 'DATETIME NULL DEFAULT NULL',
         ],
         'kupon_tahan' => [
             'ip' => "CHAR(40) NOT NULL DEFAULT ''",
@@ -400,6 +411,11 @@ function db_upgrade(): void
         'undian' => [
             'peringkat' => 'INT NOT NULL DEFAULT 1',
             'hasil'     => "VARCHAR(10) NOT NULL DEFAULT 'menang'",
+            'demo'      => 'TINYINT(1) NOT NULL DEFAULT 0',
+            'beacon_round'  => 'INT NOT NULL DEFAULT 0',
+            'beacon_random' => "VARCHAR(64) NOT NULL DEFAULT ''",
+            'beacon_sig'    => "VARCHAR(200) NOT NULL DEFAULT ''",
+            'beacon_sumber' => 'TINYINT NOT NULL DEFAULT 0',
         ],
     ];
     foreach ($kolomBaru as $tabel => $kolom) {
@@ -413,6 +429,16 @@ function db_upgrade(): void
             }
         }
     }
+    // Tandai hasil undian lama sebagai data contoh bila pesanan/ produknya contoh.
+    // Data contoh TIDAK dihapus: situs masih dalam tahap pembangunan, hanya ditandai.
+    db_run(
+        'UPDATE ' . t('undian') . ' u JOIN ' . t('pesanan') . ' o ON o.`kode` = u.`order_kode`
+         SET u.`demo` = 1 WHERE u.`demo` = 0 AND o.`demo` = 1'
+    );
+    db_run(
+        'UPDATE ' . t('undian') . ' u JOIN ' . t('produk') . ' p ON p.`id` = u.`produk_id`
+         SET u.`demo` = 1 WHERE u.`demo` = 0 AND p.`demo` = 1'
+    );
     db_run(
         'INSERT INTO ' . t('settings') . ' (`k`, `v`) VALUES (?, ?) ON DUPLICATE KEY UPDATE `v` = VALUES(`v`)',
         ['schema_version', DB_SCHEMA_VERSION]

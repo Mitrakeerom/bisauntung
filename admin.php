@@ -287,7 +287,7 @@ if (!$logged) {
                 redirect('admin.php?tab=pesanan');
             }
             pesanan_delete((string) ($_POST['id'] ?? ''));
-            flash_set('ok', 'Pesanan dihapus. Nomor undiannya tidak dipakai ulang.');
+            flash_set('ok', 'Pesanan dihapus. Nomor kuponnya dilepas dan bisa dialokasikan lagi.');
             redirect('admin.php?tab=pesanan');
 
         case 'member_simpan':
@@ -354,6 +354,31 @@ if (!$logged) {
             member_hapus_data($waIn);
             flash_set('ok', 'Data CRM member dihapus. Riwayat pesanannya tetap tersimpan.');
             redirect(member_get($waIn) ? 'admin.php?tab=member&aksi=lihat&wa=' . rawurlencode($waIn) : 'admin.php?tab=member');
+
+        case 'beacon_set':
+            if (!csrf_ok()) {
+                flash_set('bad', 'Sesi formulir kedaluwarsa.');
+                redirect('admin.php?tab=undian');
+            }
+            $nyala = !empty($_POST['beacon_aktif']);
+            settings_set(['beacon_aktif' => $nyala ? '1' : '0']);
+            log_add('undian', 'Beacon acak eksternal ' . ($nyala ? 'diaktifkan' : 'dimatikan'));
+            flash_set('ok', $nyala
+                ? 'Beacon acak publik diaktifkan. Undian berikutnya mengunci satu putaran beacon drand sebelum nilainya terbit.'
+                : 'Beacon acak publik dimatikan. Undian berikutnya memakai rumus lama (seed + daftar kupon) dan halaman hasil akan menyebutkannya.');
+            redirect('admin.php?tab=undian');
+
+        case 'beacon_tes':
+            if (!csrf_ok()) {
+                flash_set('bad', 'Sesi formulir kedaluwarsa.');
+                redirect('admin.php?tab=undian');
+            }
+            $res = beacon_uji();
+            flash_set(empty($res['ok']) ? 'bad' : 'ok', empty($res['ok'])
+                ? (string) ($res['error'] ?? 'Beacon tidak dapat dihubungi.')
+                : 'Beacon terjangkau: putaran terbaru ' . num((int) $res['round']) . ' dari ' . (int) $res['sumber'] . ' endpoint'
+                    . (!empty($res['contoh']['random']) ? ', contoh nilai sepakat ' . (int) $res['contoh']['setuju'] . ' sumber.' : '.'));
+            redirect('admin.php?tab=undian');
 
         case 'undi':
             if (!csrf_ok()) {
@@ -819,6 +844,8 @@ function tombol_undi(array $p, int $sah, string $label = 'Undi'): string
     $putaran  = (int) $p['putaran'];
     $menunggu = pesanan_menunggu_putaran((string) $p['id'], $putaran);
     $siap     = $p['status'] === 'siap-undi';
+    $minimum  = max(1, (int) $p['kupon_min']);
+    $kurang   = empty($p['demo']) && $sah < $minimum;
     $html     = '';
     if ($menunggu > 0) {
         return '<span class="small dim">' . num($menunggu) . ' pesanan menunggu verifikasi.<br>Verifikasi/tolak dulu sebelum mengundi.</span>';
@@ -826,16 +853,25 @@ function tombol_undi(array $p, int $sah, string $label = 'Undi'): string
     if ($sah <= 0) {
         return '<span class="small dim">Belum ada kupon sah.</span>';
     }
-    $nama = e(addslashes((string) $p['nama']));
+    // "Tutup lebih awal" dipakai bila putaran belum habis, atau bila kupon sah di bawah
+    // minimum yang dijanjikan (keputusan pengelola yang disengaja).
+    $paksa = !$siap || $kurang;
+    $nama  = e(addslashes((string) $p['nama']));
+    if ($kurang) {
+        $html .= '<span class="small dim">Kupon sah ' . num($sah) . ' &lt; minimum ' . num($minimum)
+            . ' — undian hanya bisa dipaksa lewat "Tutup lebih awal &amp; undi".</span>';
+    }
     $html .= '<form method="post" action="admin.php?tab=undian" onsubmit="return confirm(\''
-        . ($siap
-            ? 'Undi pemenang putaran ' . $putaran . ' untuk ' . $nama . ' sekarang?'
-            : 'Kupon putaran ini BELUM habis. Tutup putaran ' . $putaran . ' ' . $nama . ' lebih awal dan undi dari ' . num($sah) . ' kupon sah? Kupon yang belum terjual tidak ikut.')
+        . ($kurang
+            ? 'Kupon sah ' . $sah . ' di bawah minimum ' . $minimum . '. Undi TETAP dijalankan dengan menutup putaran ' . $putaran . ' ' . $nama . ' lebih awal?'
+            : ($siap
+                ? 'Undi pemenang putaran ' . $putaran . ' untuk ' . $nama . ' sekarang?'
+                : 'Kupon putaran ini BELUM habis. Tutup putaran ' . $putaran . ' ' . $nama . ' lebih awal dan undi dari ' . num($sah) . ' kupon sah? Kupon yang belum terjual tidak ikut.'))
         . '\')">';
     $html .= csrf_field();
     $html .= '<input type="hidden" name="aksi" value="undi">';
     $html .= '<input type="hidden" name="produk_id" value="' . e((string) $p['id']) . '">';
-    if ($siap) {
+    if (!$paksa) {
         $html .= '<button class="btn btn-gold btn-sm" type="submit">' . icon('sparkle', 14) . ' ' . e($label) . '</button>';
     } else {
         $html .= '<input type="hidden" name="tutup_awal" value="1">';
@@ -1149,7 +1185,7 @@ foreach ($waAsli as $b) {
     <div class="kpi k-warn">
       <span>Menunggu verifikasi</span>
       <strong><?= num($st['menunggu']) ?></strong>
-      <small>pesanan perlu diperiksa</small>
+      <small>pesanan perlu diperiksa<?= ($st['menunggu_demo'] ?? 0) > 0 ? ' · ' . num($st['menunggu_demo']) . ' contoh' : '' ?></small>
     </div>
     <div class="kpi k-gold">
       <span>Kupon terjual</span>
@@ -1164,12 +1200,12 @@ foreach ($waAsli as $b) {
     <div class="kpi">
       <span>Omzet terverifikasi</span>
       <strong style="font-size:21px"><?= rp($st['omzet']) ?></strong>
-      <small>dari pesanan sah</small>
+      <small>dari pesanan sah<?= $st['refund'] > 0 ? ' · ' . num($st['refund']) . ' refund (' . rp($st['nilai_refund']) . ')' : '' ?></small>
     </div>
     <div class="kpi">
       <span>Pemenang diundi</span>
       <strong><?= num($st['pemenang']) ?></strong>
-      <small>dari <?= num($st['produk']) ?> produk</small>
+      <small>dari <?= num($st['produk']) ?> produk<?= ($st['pemenang_demo'] ?? 0) > 0 ? ' · ' . num($st['pemenang_demo']) . ' contoh' : '' ?></small>
     </div>
   </div>
 
@@ -1429,17 +1465,17 @@ foreach ($waAsli as $b) {
         ?>
         <div class="divider"></div>
         <h2>Pengaturan undian</h2>
-        <p class="sub">Jadwal, batas, jumlah pemenang, dan cara undian. Kosongkan jadwal agar undian berjalan sampai kupon habis.</p>
+        <p class="sub">Jadwal, batas, jumlah pemenang, dan cara undian. Kosongkan jadwal agar undian berjalan sampai kupon habis. Semua tanggal &amp; jam memakai zona waktu <strong>WIT</strong> (Asia/Jayapura, UTC+9).</p>
         <div class="form-grid">
           <div class="field">
             <label for="mulai">Mulai dijual</label>
             <input class="input" id="mulai" name="mulai" type="datetime-local" value="<?= e($dtl((string) $fp['mulai'])) ?>">
-            <span class="hint">Kosong = langsung dibuka.</span>
+            <span class="hint">Jam WIT. Kosong = langsung dibuka.</span>
           </div>
           <div class="field">
             <label for="selesai">Berakhir / diundi</label>
             <input class="input" id="selesai" name="selesai" type="datetime-local" value="<?= e($dtl((string) $fp['selesai'])) ?>">
-            <span class="hint">Saat lewat, penjualan ditutup walau kupon belum habis.</span>
+            <span class="hint">Jam WIT. Saat lewat, penjualan ditutup walau kupon belum habis.</span>
           </div>
           <div class="field">
             <label for="kupon_min">Kupon sah minimum</label>
@@ -1832,7 +1868,17 @@ foreach ($waAsli as $b) {
 <?php endif; ?>
 
 <?php if ($tab === 'pesanan' && $pesananDetail): ?>
-  <?php $o = $pesananDetail; ?>
+  <?php
+  $o = $pesananDetail;
+  // Putaran pesanan ini sudah dinyatakan gagal? Status tetap boleh diubah (mis. ke "Dana dikembalikan").
+  $gagalPutaran = false;
+  foreach (undian_gagal_all() as $g) {
+      if ((string) $g['produk_id'] === $o['produk_id'] && (int) $g['putaran'] === (int) $o['putaran']) {
+          $gagalPutaran = true;
+          break;
+      }
+  }
+  ?>
   <div class="adm-grid-2">
     <div>
       <div class="adm-card">
@@ -1921,7 +1967,10 @@ foreach ($waAsli as $b) {
 
       <div class="adm-card">
         <h2>Ubah status</h2>
-        <p class="sub">Status "Pembayaran sah" membuat kupon ikut diundi. "Ditolak" melepas kuponnya sehingga bisa diambil pembeli lain.</p>
+        <p class="sub">Status "Pembayaran sah" membuat kupon ikut diundi. "Ditolak" dan "Dana dikembalikan" melepas kuponnya sehingga bisa diambil pembeli lain. "Dana dikembalikan" mencatat waktu pengembalian dana.</p>
+        <?php if ($gagalPutaran): ?>
+          <p class="sub" style="color:#FBD38D">Putaran pesanan ini sudah dinyatakan <strong>gagal</strong> (kupon sah di bawah minimum). Status tetap bisa diubah — misalnya ke "Dana dikembalikan" — agar pengembalian dana tercatat.</p>
+        <?php endif; ?>
         <form method="post" action="admin.php?tab=pesanan" class="adm-form">
           <?= csrf_field() ?>
           <input type="hidden" name="aksi" value="pesan_status">
@@ -1955,6 +2004,9 @@ foreach ($waAsli as $b) {
         <ul class="side-list">
           <li><?= icon('clock', 15) ?><span>Dibuat <?= e(tanggal_singkat($o['created_at'])) ?></span></li>
           <li><?= icon('check-circle', 15) ?><span>Diverifikasi <?= e($o['verified_at'] !== '' ? tanggal_singkat($o['verified_at']) : '—') ?></span></li>
+          <?php if ((string) ($o['refund_at'] ?? '') !== ''): ?>
+            <li><?= icon('refresh', 15) ?><span>Dana dikembalikan <?= e(tanggal_singkat((string) $o['refund_at'])) ?></span></li>
+          <?php endif; ?>
           <li><?= icon('ticket', 15) ?><span><?= count($o['kupon']) ?> nomor kupon</span></li>
           <li><?= icon('box', 15) ?><span>Resi: <?= e($o['resi'] !== '' ? $o['resi'] : '—') ?></span></li>
         </ul>
@@ -1968,7 +2020,7 @@ foreach ($waAsli as $b) {
 
       <div class="adm-card">
         <h2>Hapus pesanan</h2>
-        <p class="sub">Nomor undiannya tidak dipakai ulang. Riwayat hilang permanen.</p>
+        <p class="sub">Nomor kuponnya dilepas (bisa diambil pembeli lain) dan riwayat pesanan hilang permanen. Untuk pengembalian dana, gunakan status "Dana dikembalikan" agar riwayatnya tetap tercatat.</p>
         <form method="post" action="admin.php?tab=pesanan" onsubmit="return confirm('Hapus pesanan ini? Tindakan tidak bisa dibatalkan.')">
           <?= csrf_field() ?>
           <input type="hidden" name="aksi" value="pesan_hapus">
@@ -2384,9 +2436,31 @@ foreach ($waAsli as $b) {
 
 <?php /* ================= UNDIAN ================= */ ?>
 <?php if ($tab === 'undian'): ?>
+  <?php if (admin_level() === LEVEL_OWNER): ?>
+    <?php $beaconNyala = beacon_on(); ?>
+    <div class="adm-card">
+      <h2>Beacon acak publik eksternal</h2>
+      <p class="sub">Beacon acak publik (drand / League of Entropy) membuat hasil undian tidak bisa diarahkan pengelola. Sistem mengunci satu nomor putaran beacon berikutnya saat undian pertama dijalankan — pada saat dikunci nilainya <strong>belum terbit</strong>, jadi tidak ada pihak yang bisa memilihnya. Pemenang dihitung dari seed rahasia + nilai beacon + daftar kupon sah, dan nilainya bisa diperiksa siapa saja di <code>api.drand.sh</code>.</p>
+      <p class="sub">Status: <strong style="color:<?= $beaconNyala ? '#7EE2B8' : '#FBD38D' ?>"><?= $beaconNyala ? 'Aktif' : 'Nonaktif' ?></strong><?= $beaconNyala ? '' : ' — undian memakai rumus lama (seed + daftar kupon) dan halaman hasil akan menyebutkan bahwa beacon tidak dipakai.' ?> Biaya: tanpa langganan, cukup koneksi keluar HTTPS ke <code>api.drand.sh</code>.</p>
+      <form method="post" action="admin.php?tab=undian" class="adm-form">
+        <?= csrf_field() ?>
+        <input type="hidden" name="aksi" value="beacon_set">
+        <div class="field col-2">
+          <label><input type="checkbox" name="beacon_aktif" value="1"<?= $beaconNyala ? ' checked' : '' ?>> Gunakan beacon acak publik untuk undian</label>
+          <span class="hint">Perubahan berlaku untuk undian berikutnya. Undian yang sudah tercatat tidak berubah.</span>
+        </div>
+        <button class="btn btn-line btn-sm" type="submit"><?= icon('shield', 14) ?> Simpan pengaturan beacon</button>
+      </form>
+      <form method="post" action="admin.php?tab=undian" style="margin-top:10px">
+        <?= csrf_field() ?>
+        <input type="hidden" name="aksi" value="beacon_tes">
+        <button class="btn btn-line btn-sm" type="submit"><?= icon('refresh', 14) ?> Uji koneksi beacon</button>
+      </form>
+    </div>
+  <?php endif; ?>
   <div class="adm-card">
     <h2>Jalankan undian</h2>
-    <p class="sub">Undian dijalankan setelah kupon habis dan semua pesanan putaran itu sudah diverifikasi atau ditolak. Pemenang dihitung dari kode komitmen yang tampil di halaman produk sebelum undian, sehingga hasilnya bisa diperiksa ulang pembeli. Undian ulang setelah dibatalkan hanya bisa memakai daftar kupon sah yang sama, dan status sah pesanan pada putaran yang sudah diundi tidak bisa diubah. Pesanan tanpa bukti transfer dibatalkan otomatis setelah <?= (int) BATAS_BAYAR_JAM ?> jam.</p>
+    <p class="sub">Undian dijalankan setelah kupon habis dan semua pesanan putaran itu sudah diverifikasi atau ditolak. Pemenang dihitung dari kode komitmen yang tampil di halaman produk sebelum undian, ditambah nilai beacon acak publik<?= beacon_on() ? ' (aktif)' : ' (saat ini dinonaktifkan)' ?>, sehingga hasilnya bisa diperiksa ulang pembeli. Undian ulang setelah dibatalkan hanya bisa memakai daftar kupon sah yang sama. Setelah undian, status sah hanya bisa diturunkan ke "Ditolak"/"Dana dikembalikan" (pencatatan) dan tidak bisa diaktifkan lagi; pada putaran yang dinyatakan <strong>gagal</strong> semua status tetap bisa diubah. Pesanan tanpa bukti transfer dibatalkan otomatis setelah <?= (int) BATAS_BAYAR_JAM ?> jam.</p>
 
     <?php if ($produkAll): ?>
       <div class="draw-list">
@@ -2394,17 +2468,19 @@ foreach ($waAsli as $b) {
           <?php
           $terisi = kupon_terjual($p);
           $sah    = kupon_sah($p['id'], (int) $p['putaran']);
+          $bKunci = beacon_on() ? beacon_tersimpan((string) $p['id'], (int) $p['putaran']) : null;
           $peserta = 0;
           foreach ($semuaPesan as $o) {
-              if ($o['produk_id'] === $p['id'] && $o['putaran'] === (int) $p['putaran'] && in_array($o['status'], STATUS_SAH, true)) {
+              if ($o['produk_id'] === $p['id'] && $o['putaran'] === (int) $p['putaran'] && in_array($o['status'], STATUS_SAH, true)
+                  && (!empty($o['demo']) ? !empty($p['demo']) : true)) {
                   $peserta++;
               }
           }
           ?>
           <div class="draw-row">
             <div>
-              <h3><?= e((string) $p['nama']) ?> · putaran <?= (int) $p['putaran'] ?></h3>
-              <p class="meta"><?= num($terisi) ?>/<?= num((int) $p['jumlah_kupon']) ?> kupon terjual · <strong><?= num($sah) ?></strong> kupon sah dari <?= num($peserta) ?> peserta · hadiah <?= e((string) ($p['hadiah'] !== '' ? $p['hadiah'] : $p['nama'])) ?> · <?= badge_keadaan($p) ?></p>
+              <h3><?= e((string) $p['nama']) ?> · putaran <?= (int) $p['putaran'] ?><?= !empty($p['demo']) ? ' <span class="badge b-demo">Contoh</span>' : '' ?></h3>
+              <p class="meta"><?= num($terisi) ?>/<?= num((int) $p['jumlah_kupon']) ?> kupon terjual · <strong><?= num($sah) ?></strong> kupon sah dari <?= num($peserta) ?> peserta · hadiah <?= e((string) ($p['hadiah'] !== '' ? $p['hadiah'] : $p['nama'])) ?> · <?= badge_keadaan($p) ?><?php if ($bKunci !== null): ?> · beacon putaran <?= (int) $bKunci['round'] ?><?= empty($bKunci['random']) ? ' (menunggu terbit)' : '' ?><?php endif; ?></p>
               <div class="draw-prog"><?= progress_kupon($p) ?></div>
             </div>
             <div class="acts">
@@ -2466,7 +2542,7 @@ foreach ($waAsli as $b) {
   <?php if ($produkGagal || $gagalList): ?>
     <div class="adm-card">
       <h2>Undian gagal</h2>
-      <p class="sub">Putaran yang kupon sahnya di bawah minimum saat waktu habis. Kembalikan dana pembeli yang sudah membayar, lalu buka ulang bila perlu.</p>
+      <p class="sub">Putaran yang kupon sahnya di bawah minimum saat waktu habis. Kembalikan dana pembeli yang sudah membayar dengan mengubah status pesanannya ke "Dana dikembalikan" (status pada putaran gagal tetap bisa diubah), lalu buka ulang bila perlu.</p>
       <?php foreach ($produkGagal as $x): ?>
         <div class="draw-row">
           <div>
@@ -2495,7 +2571,8 @@ foreach ($waAsli as $b) {
 
   <div class="adm-card">
     <h2>Hasil undian</h2>
-    <p class="sub"><?= num(count($semuaUndi)) ?> putaran sudah diundi.</p>
+    <?php $nUndiDemo = count(array_filter($semuaUndi, static fn(array $x): bool => !empty($x['demo']))); ?>
+    <p class="sub"><?= num(count($semuaUndi)) ?> putaran sudah diundi<?= $nUndiDemo > 0 ? ' · ' . num($nUndiDemo) . ' contoh' : '' ?>.</p>
     <?php if ($semuaUndi): ?>
       <?php foreach ($semuaUndi as $u): ?>
         <?php
@@ -2508,12 +2585,18 @@ foreach ($waAsli as $b) {
             <strong class="strong"><?= e((string) $u['pemenang_nama']) ?></strong>
             <span class="small dim"> · <?= e((string) $u['pemenang_wa']) ?></span>
             <?php if (undian_jumlah_pemenang($u) > 1): ?><span class="badge b-gold">Pemenang ke-<?= (int) $u['peringkat'] ?></span><?php endif; ?>
+            <?php if (!empty($u['demo'])): ?><span class="badge b-demo">Contoh</span><?php endif; ?>
             <p class="small muted" style="margin:2px 0 0"><?= e((string) $u['produk_nama']) ?> · putaran <?= (int) $u['putaran'] ?> · <?= e((string) ($u['hadiah'] !== '' ? $u['hadiah'] : '—')) ?> · <?= e(tanggal_singkat($u['tanggal'])) ?> · <?= num((int) $u['jumlah_kupon']) ?> kupon sah</p>
             <p class="small dim" style="margin:2px 0 0">Kode pesanan <?= e((string) $u['order_kode']) ?> · <?= e(cut((string) $u['pemenang_kota'], 60)) ?></p>
+            <?php if ((int) ($u['beacon_round'] ?? 0) > 0): ?>
+              <p class="small dim" style="margin:2px 0 0">Beacon drand putaran <?= (int) $u['beacon_round'] ?> · <code><?= e((string) $u['beacon_random']) ?></code><?= (int) ($u['beacon_sumber'] ?? 0) > 1 ? ' · ' . (int) $u['beacon_sumber'] . ' sumber sepakat' : '' ?></p>
+            <?php else: ?>
+              <p class="small dim" style="margin:2px 0 0">Tanpa beacon eksternal (rumus lama).</p>
+            <?php endif; ?>
           </div>
           <div class="acts">
             <?php if ($bisaBatal): ?>
-              <form method="post" action="admin.php?tab=undian" onsubmit="return confirm('Batalkan hasil undian ini? Produk kembali ke putaran sebelumnya.')">
+              <form method="post" action="admin.php?tab=undian" onsubmit="return confirm('Batalkan hasil undian ini? Putaran kembali ke daftar siap diundi dengan daftar peserta yang sama; jalankan undi ulang setelah pembatalan.')">
                 <?= csrf_field() ?>
                 <input type="hidden" name="aksi" value="undi_batal">
                 <input type="hidden" name="id" value="<?= e((string) $u['id']) ?>">
@@ -2973,7 +3056,7 @@ foreach ($waAsli as $b) {
         </div>
         <div class="field col-2">
           <label><input type="checkbox" name="notif_aktif" value="1"<?= settings_get('notif_aktif') === '1' ? ' checked' : '' ?>> Kirim notifikasi transaksi ke pembeli</label>
-          <span class="hint">Pesanan dibuat, pembayaran diverifikasi, dikirim (dengan resi), selesai, ditolak, dibatalkan otomatis, dan pemenang undian.</span>
+          <span class="hint">Pesanan dibuat, pembayaran diverifikasi, dikirim (dengan resi), selesai, ditolak, dana dikembalikan, dibatalkan otomatis, dan pemenang undian.</span>
         </div>
         <div class="field">
           <label><input type="checkbox" name="notif_admin" value="1"<?= settings_get('notif_admin') === '1' ? ' checked' : '' ?>> Kabari pengelola saat bukti transfer diunggah</label>
@@ -3212,7 +3295,7 @@ foreach ($waAsli as $b) {
 
       <div class="adm-card">
         <h2>Data contoh</h2>
-        <p class="sub"><?= num(produk_demo_count()) ?> produk contoh aktif. Menghapusnya juga menghapus pesanan &amp; undian contoh.</p>
+        <p class="sub"><?= num(produk_demo_count()) ?> produk contoh aktif. Data contoh sengaja dipertahankan selama tahap pembangunan dan ditandai "Contoh" di situs publik. Menghapusnya juga menghapus pesanan &amp; undian contoh.</p>
         <form method="post" action="admin.php?tab=pengaturan" onsubmit="return confirm('Hapus semua produk contoh beserta pesanan/undian contohnya?')">
           <?= csrf_field() ?>
           <input type="hidden" name="aksi" value="demo_purge">

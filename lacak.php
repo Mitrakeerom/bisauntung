@@ -107,11 +107,11 @@ require __DIR__ . '/inc/header.php';
           $langkah = [
               ['k' => 'dibuat', 't' => 'Pesanan dibuat', 's' => tanggal_singkat($o['created_at']) . ' · ' . count($o['kupon']) . ' kupon terbit'],
               ['k' => 'bayar',  't' => 'Bukti pembayaran', 's' => $o['bukti'] !== '' ? 'Bukti sudah diunggah' : 'Belum ada bukti diunggah'],
-              ['k' => 'verif',  't' => 'Verifikasi pengelola', 's' => in_array($status, ['dibayar', 'dikirim', 'selesai'], true) ? 'Pembayaran sah' . ($o['verified_at'] !== '' ? ' · ' . tanggal_singkat($o['verified_at']) : '') : ($status === 'ditolak' ? 'Ditolak: ' . ($o['catatan_admin'] !== '' ? $o['catatan_admin'] : 'lihat catatan pengelola') : 'Menunggu pemeriksaan')],
+              ['k' => 'verif',  't' => 'Verifikasi pengelola', 's' => in_array($status, ['dibayar', 'dikirim', 'selesai'], true) ? 'Pembayaran sah' . ($o['verified_at'] !== '' ? ' · ' . tanggal_singkat($o['verified_at']) : '') : ($status === 'refund' ? 'Dana dikembalikan' . ($o['refund_at'] !== '' ? ' · ' . tanggal_singkat($o['refund_at']) : '') : ($status === 'ditolak' ? 'Ditolak: ' . ($o['catatan_admin'] !== '' ? $o['catatan_admin'] : 'lihat catatan pengelola') : 'Menunggu pemeriksaan'))],
               ['k' => 'kirim',  't' => 'Pengiriman', 's' => $o['resi'] !== '' ? 'Resi ' . $o['resi'] : (in_array($status, ['dikirim', 'selesai'], true) ? 'Sedang dikirim' : 'Belum dikirim')],
-              ['k' => 'selesai', 't' => 'Selesai & ikut undian', 's' => $status === 'selesai' ? 'Pesanan selesai' : 'Kupon menunggu putaran ditutup'],
+              ['k' => 'selesai', 't' => 'Selesai & ikut undian', 's' => $status === 'selesai' ? 'Pesanan selesai' : ($status === 'refund' ? 'Kupon tidak ikut undian (dana dikembalikan)' : 'Kupon menunggu putaran ditutup')],
           ];
-          $pos = ['menunggu' => 1, 'dibayar' => 2, 'dikirim' => 3, 'selesai' => 4, 'ditolak' => 2][$status] ?? 0;
+          $pos = ['menunggu' => 1, 'dibayar' => 2, 'dikirim' => 3, 'selesai' => 4, 'ditolak' => 2, 'refund' => 2][$status] ?? 0;
           ?>
           <div class="panel mt">
             <div class="row-between" style="margin-bottom:18px">
@@ -127,7 +127,7 @@ require __DIR__ . '/inc/header.php';
               <?php foreach ($langkah as $i => $l): ?>
                 <?php
                 $cls = '';
-                if ($status === 'ditolak' && $i >= 2) {
+                if (in_array($status, ['ditolak', 'refund'], true) && $i >= 2) {
                     $cls = $i === 2 ? ' is-now' : '';
                 } elseif ($i <= $pos) {
                     $cls = $i === $pos ? ' is-now is-done' : ' is-done';

@@ -45,27 +45,12 @@ function otp_hash(string $id, string $wa, string $kode): string
 
 /**
  * Alamat IP pembeli. Di balik Cloudflare REMOTE_ADDR adalah IP edge (bahkan
- * satu IP router), jadi header CF-Connecting-IP yang dipakai — origin hanya
- * bisa dihubungi Cloudflare (Authenticated Origin Pulls), sehingga header ini
- * tidak bisa dipalsukan dari luar.
+ * satu IP router), jadi header CF-Connecting-IP yang dipakai — hanya bila
+ * permintaan benar-benar datang dari rentang IP Cloudflare (lihat client_ip()).
  */
 function otp_ip(): string
 {
-    $kandidat = [
-        (string) ($_SERVER['HTTP_CF_CONNECTING_IP'] ?? ''),
-        (string) ($_SERVER['HTTP_X_FORWARDED_FOR'] ?? ''),
-        (string) ($_SERVER['REMOTE_ADDR'] ?? ''),
-    ];
-    foreach ($kandidat as $i => $ip) {
-        if ($i === 1) {
-            $ip = trim(explode(',', $ip)[0]);
-        }
-        $ip = trim($ip);
-        if ($ip !== '' && filter_var($ip, FILTER_VALIDATE_IP) !== false) {
-            return substr($ip, 0, 45);
-        }
-    }
-    return '';
+    return client_ip();
 }
 
 /** Nomor Indonesia yang masuk akal untuk dikirimi OTP. */
