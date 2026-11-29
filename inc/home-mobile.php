@@ -177,6 +177,8 @@ $st       = $st ?? statistik();
     </div>
   <?php endif; ?>
 
+  <?= sponsor_slider() ?>
+
   <?php /* ---------------- feed produk ---------------- */ ?>
   <section class="sb-feed">
     <div class="sb-feed-head">

@@ -75,8 +75,6 @@ require __DIR__ . '/inc/header.php';
 ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT) ?>
 </script>
 
-<?= sponsor_slider() ?>
-
 <div class="d-home">
 <section class="hero">
   <div class="hero-bg" aria-hidden="true"></div>
@@ -167,6 +165,8 @@ require __DIR__ . '/inc/header.php';
     </div>
   </div>
 </section>
+
+<?= sponsor_slider() ?>
 
 <section class="sec sec-tight" id="produk">
   <div class="wrap">
