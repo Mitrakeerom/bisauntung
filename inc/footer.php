@@ -93,5 +93,6 @@ $M_TAB = [
 
 <script src="assets/upload.js?v=<?= $up_v ?>" defer></script>
 <script src="assets/app.js?v=<?= $js_v ?>" defer></script>
+<script src="assets/tema.js?v=<?= (int) @filemtime(__DIR__ . '/../assets/tema.js') ?>" defer></script>
 </body>
 </html>

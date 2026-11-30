@@ -244,6 +244,8 @@ function icon(string $name, int $size = 20): string
         'user'     => '<circle cx="12" cy="8.5" r="3.6"/><path d="M4.8 20.5c0-3.6 3.2-6 7.2-6s7.2 2.4 7.2 6"/>',
         'box'      => '<path d="M3.5 7.5 12 3.5l8.5 4v9L12 20.5 3.5 16.5Z"/><path d="M3.5 7.5 12 11.6l8.5-4.1M12 11.6v8.9"/>',
         'refresh'  => '<path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4v4.5h-4.5"/>',
+        'sun'      => '<circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M4.3 4.3l1.6 1.6M18.1 18.1l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.3 19.7l1.6-1.6M18.1 5.9l1.6-1.6"/>',
+        'moon'     => '<path d="M20 14.5A8.2 8.2 0 0 1 9.5 4 8.4 8.4 0 1 0 20 14.5Z"/>',
     ];
     $p = $paths[$name] ?? $paths['info'];
     return '<svg class="i" width="' . $size . '" height="' . $size . '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' . $p . '</svg>';

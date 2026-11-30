@@ -1,0 +1,207 @@
+/* ===========================================================
+   BisaUntung.com — opsi tema terang / gelap
+   Dimuat PALING AKHIR agar dapat menimpa token di style.css,
+   public.css, dan mobile.css.
+
+   Aturan tampilan:
+   - Desktop (> 820 px): bawaan tetap GELAP (navy–emas).
+     Tema "terang" membalik token menjadi kertas gading.
+   - HP (≤ 820 px): bawaan tetap TERANG (putih–oranye).
+     Tema "gelap" membalik token menjadi kartu gelap; header
+     oranye dan warna aksen tetap sama.
+
+   Pilihan pengguna disimpan di localStorage dan diterapkan
+   sebelum halaman tergambar (lihat skrip kecil di inc/header.php).
+   =========================================================== */
+
+/* ---------------- desktop: tema terang ---------------- */
+
+@media (min-width: 821px) {
+
+  html[data-tema="terang"] {
+    --ink-950: #FBF7EE;
+    --ink-900: #FFFFFF;
+    --ink-850: #F7F1E3;
+    --ink-800: #F0E8D5;
+    --ink-750: #E8DDC5;
+    --ink-700: #DFD2B4;
+
+    --gold: #A8801A;
+    --gold-l: #7C5F13;
+    --gold-m: #C9A227;
+    --gold-d: #8A6A11;
+
+    --text: #1A2331;
+    --muted: #566174;
+    --dim: #6E7A8C;
+
+    --ok: #1E8F4B;
+    --warn: #A87B12;
+    --bad: #C0392B;
+
+    --ok-ink: #166534;
+    --warn-ink: #8A5A05;
+    --bad-ink: #A32218;
+    --info-ink: #23508F;
+    --demo-ink: #5B45B0;
+
+    --line: rgba(168, 128, 26, .22);
+    --line-2: rgba(18, 26, 40, .12);
+
+    /* "Di atas kartu" = tinta gelap, karena kartu kini terang. */
+    --on: #121A28;
+    --tint-1: rgba(18, 26, 40, .02);
+    --tint-2: rgba(18, 26, 40, .035);
+    --tint-3: rgba(18, 26, 40, .05);
+    --tint-4: rgba(18, 26, 40, .1);
+    --tint-5: rgba(18, 26, 40, .04);
+    --tint-6: rgba(18, 26, 40, .02);
+    --fill: rgba(18, 26, 40, .08);
+    --hair: rgba(18, 26, 40, .06);
+    --scrim: rgba(251, 247, 238, .9);
+
+    --head-bg: rgba(251, 247, 238, .92);
+    --nav-bg: rgba(255, 253, 248, .9);
+    --nav-solid: rgba(255, 253, 248, .99);
+    --field-bg: #FFFFFF;
+    --media-bg: #EFE8D8;
+    --chip-bg: rgba(255, 253, 248, .86);
+
+    --grad-card: linear-gradient(160deg, #FFFFFF 0%, #F7F1E3 100%);
+    --grad-card-2: linear-gradient(160deg, #FFFFFF 0%, #F5EEDC 100%);
+    --grad-foot: linear-gradient(180deg, rgba(247, 241, 227, .7) 0%, rgba(244, 240, 230, 1) 100%);
+
+    --shadow: 0 20px 46px -32px rgba(80, 62, 20, .35);
+  }
+
+  html[data-tema="terang"] body {
+    background:
+      radial-gradient(1100px 560px at 8% -12%, rgba(212, 175, 55, .18), transparent 62%),
+      radial-gradient(900px 500px at 96% -4%, rgba(58, 96, 180, .07), transparent 60%),
+      var(--ink-950);
+  }
+
+  /* Gradien emas untuk teks perlu lebih pekat agar terbaca di latar terang. */
+  html[data-tema="terang"] .gold-text {
+    background: linear-gradient(120deg, #B8912A 0%, #8A6A11 60%, #6E5612 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+  }
+
+  /* Panah pilihan (SVG di dalam URL) ikut digelapkan. */
+  html[data-tema="terang"] .select {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%23697082' stroke-width='1.6' fill='none' stroke-linecap='round'/%3E%3C/svg%3E");
+  }
+  html[data-tema="terang"] .input::placeholder,
+  html[data-tema="terang"] .textarea::placeholder { color: #7A8494; }
+
+  /* Tombol emas tetap memakai teks gelap; garis tepi putih pada btn-ghost ikut gelap. */
+  html[data-tema="terang"] .devbar { color: #6E5308; }
+  html[data-tema="terang"] .prog-bar span { box-shadow: 0 0 14px rgba(168, 128, 26, .35); }
+  html[data-tema="terang"] .pcard:hover { box-shadow: 0 30px 60px -44px rgba(80, 62, 20, .45); }
+}
+
+/* ---------------- HP: tema gelap ---------------- */
+
+@media (max-width: 820px) {
+
+  html[data-tema="gelap"] {
+    --m-bg: #14161A;
+    --m-card: #1E2126;
+    --m-soft: #24272E;
+    --m-ink: #ECEDEF;
+    --m-ink-2: #C3C6CC;
+    --m-muted: #939AA6;
+    --m-line: #2C3038;
+    --m-line-2: #34383F;
+    --m-dot: #3A3E46;
+
+    --m-orange-l: #2A1D18;
+    --m-orange-line: #4A2A22;
+    --m-orange-d: #F2705A;
+
+    --m-warn-bg: #2E2617;
+    --m-warn-line: #4A3D20;
+    --m-warn-ink: #F0C674;
+
+    --m-bad-bg: #2E1D1B;
+    --m-bad-line: #4A2A26;
+    --m-bad-ink: #F19C8C;
+
+    --m-ok-bg: #16281C;
+    --m-ok-line: #2C4A34;
+    --m-ok-ink: #7FD79A;
+
+    --m-prog: #2B2F36;
+
+    --m-info-bg: #1B2433;
+    --m-info-line: #2C3C57;
+    --m-info-ink: #93B8E8;
+
+    --m-demo-bg: #241F33;
+    --m-demo-line: #3A3252;
+    --m-demo-ink: #BDB0F0;
+  }
+
+  /* Papan oranye di header: lencana penghitung tetap putih agar kontras. */
+  html[data-tema="gelap"] .m-badge { background: #fff; color: var(--m-orange-d); }
+
+  html[data-tema="gelap"] .m-head { box-shadow: 0 2px 10px rgba(0, 0, 0, .5); }
+  html[data-tema="gelap"] .devbar strong { color: #F0C674; }
+  html[data-tema="gelap"] .m-tab { color: #8F959F; }
+  html[data-tema="gelap"] .m-search input::placeholder { color: #7C828C; }
+  html[data-tema="gelap"] .m-search button { color: #fff; }
+
+  /* Label kecil yang menempel di atas foto tetap putih (membaca gambar, bukan kartu). */
+  html[data-tema="gelap"] .pcard-cat { background: rgba(255, 255, 255, .92); color: #374151; }
+
+  html[data-tema="gelap"] .m-tabbar { box-shadow: 0 -2px 12px rgba(0, 0, 0, .45); }
+}
+
+/* ---------------- tombol pilihan tema ---------------- */
+
+/* Agar kontrol bawaan browser (pilihan, scrollbar, tanggal) ikut tema. */
+html[data-tema="terang"] { color-scheme: light; }
+html[data-tema="gelap"] { color-scheme: dark; }
+
+.tema-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 1px solid var(--line-2);
+  border-radius: 50%;
+  background: var(--tint-2);
+  color: var(--muted);
+  cursor: pointer;
+  transition: color .15s ease, border-color .15s ease, background .15s ease;
+}
+.tema-btn:hover { color: var(--on); border-color: var(--gold); }
+.tema-btn .i { width: 17px; height: 17px; }
+
+/* Ikon yang tampil mengikuti tema aktif (ikon = tema tujuan). */
+.tema-btn .i-sun, .tema-btn .i-moon { display: inline-flex; }
+.tema-btn .i-moon { display: none; }
+html[data-tema="terang"] .tema-btn .i-sun { display: none; }
+html[data-tema="terang"] .tema-btn .i-moon { display: inline-flex; }
+
+@media (max-width: 820px) {
+  .tema-btn {
+    width: 32px;
+    height: 32px;
+    border: 0;
+    background: transparent;
+    color: #fff;
+  }
+  .tema-btn:hover { color: #fff; border-color: transparent; }
+}
+
+/* Layar sangat sempit: rapatkan baris ikon header agar tombol tema tetap muat. */
+@media (max-width: 400px) {
+  .m-brand strong { font-size: 13px; }
+  .m-head-row { gap: 6px; }
+  .m-head-row .tema-btn { width: 29px; height: 29px; }
+  .m-head-row .m-ic { width: 30px; height: 30px; }
+}

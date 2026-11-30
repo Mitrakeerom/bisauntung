@@ -32,6 +32,18 @@ $m_pesanan = count((array) ($_SESSION['pesanan'] ?? []));
 <title><?= e($page_title) ?></title>
 <meta name="description" content="<?= e($page_desc) ?>">
 <meta name="theme-color" content="#EE4D2D">
+<script>
+/* Tema terang/gelap: dipasang sebelum halaman tergambar agar tidak berkedip.
+   Bawaan: HP putih–oranye (terang), desktop navy–emas (gelap). */
+(function () {
+  var t = null;
+  try { t = localStorage.getItem('bu-tema'); } catch (e) {}
+  if (t !== 'terang' && t !== 'gelap') {
+    t = (window.matchMedia && window.matchMedia('(max-width: 820px)').matches) ? 'terang' : 'gelap';
+  }
+  document.documentElement.setAttribute('data-tema', t);
+})();
+</script>
 <?php
 /* ---------------- SEO: canonical, Open Graph, robots ---------------- */
 // $canonical / $og_image boleh diisi halaman sebelum include ini.
@@ -116,6 +128,8 @@ $og_image  = trim((string) ($og_image ?? '')) !== ''
 <link rel="stylesheet" href="assets/home-shopee.css?v=<?= $hm_v ?>">
 <?php $spon_v = (int) @filemtime(__DIR__ . '/../assets/sponsor.css'); ?>
 <link rel="stylesheet" href="assets/sponsor.css?v=<?= $spon_v ?>">
+<?php $tema_v = (int) @filemtime(__DIR__ . '/../assets/tema.css'); ?>
+<link rel="stylesheet" href="assets/tema.css?v=<?= $tema_v ?>">
 </head>
 <body class="p-<?= e($page) ?>">
 
@@ -134,6 +148,9 @@ $og_image  = trim((string) ($og_image ?? '')) !== ''
       <img class="m-logo" src="<?= e(img_src('assets/img/logo.svg')) ?>" alt="" width="30" height="30">
       <span><strong>BisaUntung<span class="dotcom">.com</span></strong><small>Kupon berhadiah</small></span>
     </a>
+    <button class="m-ic tema-btn" type="button" data-tema-toggle aria-pressed="false" aria-label="Ganti tema" title="Ganti tema">
+      <span class="i-sun"><?= icon('sun', 18) ?></span><span class="i-moon"><?= icon('moon', 17) ?></span>
+    </button>
     <a class="m-ic" href="pemenang.php" aria-label="Pemenang undian"><?= icon('trophy', 19) ?></a>
     <a class="m-ic" href="katalog.php" aria-label="Katalog kupon"><?= icon('cart', 20) ?></a>
     <a class="m-ic" href="lacak.php" aria-label="Pesanan saya">
@@ -183,6 +200,9 @@ $og_image  = trim((string) ($og_image ?? '')) !== ''
     <div class="head-actions">
       <a class="btn btn-line btn-sm head-track" href="lacak.php"><?= icon('search', 14) ?> Lacak pesanan</a>
       <a class="btn btn-gold btn-sm head-buy" href="katalog.php"><?= icon('cart', 15) ?> Beli &amp; ikut undian</a>
+      <button class="tema-btn" type="button" data-tema-toggle aria-pressed="false" aria-label="Ganti tema" title="Ganti tema">
+        <span class="i-sun"><?= icon('sun', 17) ?></span><span class="i-moon"><?= icon('moon', 16) ?></span>
+      </button>
       <button class="burger" id="burger" type="button" aria-expanded="false" aria-controls="nav" aria-label="Buka menu">
         <?= icon('menu', 22) ?>
       </button>
