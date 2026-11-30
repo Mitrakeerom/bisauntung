@@ -47,9 +47,7 @@
   padding: 18px 24px;
   border-radius: var(--r-lg);
   border: 1px solid rgba(212, 175, 55, .24);
-  background:
-    radial-gradient(420px 200px at 88% 0%, rgba(212, 175, 55, .15), transparent 70%),
-    linear-gradient(120deg, rgba(28, 43, 68, .95), rgba(8, 14, 25, .97));
+  background: var(--grad-spon);
   color: inherit;
   overflow: hidden;
 }

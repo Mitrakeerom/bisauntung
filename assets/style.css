@@ -61,6 +61,12 @@
   --grad-card: linear-gradient(160deg, rgba(24, 37, 60, .94) 0%, rgba(10, 18, 32, .96) 100%);
   --grad-card-2: linear-gradient(160deg, rgba(24, 37, 60, .8) 0%, rgba(8, 14, 25, .92) 100%);
   --grad-foot: linear-gradient(180deg, rgba(9, 15, 26, .6) 0%, rgba(4, 8, 14, .95) 100%);
+  --grad-step: linear-gradient(165deg, rgba(22, 34, 55, .7) 0%, rgba(8, 14, 25, .8) 100%);
+  --grad-bank: linear-gradient(150deg, rgba(28, 43, 68, .9) 0%, rgba(8, 14, 25, .95) 100%);
+  --grad-spon: radial-gradient(420px 200px at 88% 0%, rgba(212, 175, 55, .15), transparent 70%),
+    linear-gradient(120deg, rgba(28, 43, 68, .95) 0%, rgba(8, 14, 25, .97) 100%);
+  --grad-cta: radial-gradient(600px 260px at 85% 0%, rgba(212, 175, 55, .18), transparent 65%),
+    linear-gradient(150deg, rgba(26, 40, 63, .95) 0%, rgba(7, 13, 23, .96) 100%);
 
   --r-sm: 10px;
   --r: 14px;

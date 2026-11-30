@@ -70,6 +70,12 @@
     --grad-card: linear-gradient(160deg, #FFFFFF 0%, #F7F1E3 100%);
     --grad-card-2: linear-gradient(160deg, #FFFFFF 0%, #F5EEDC 100%);
     --grad-foot: linear-gradient(180deg, rgba(247, 241, 227, .7) 0%, rgba(244, 240, 230, 1) 100%);
+    --grad-step: linear-gradient(165deg, #FFFFFF 0%, #F7F1E3 100%);
+    --grad-bank: linear-gradient(150deg, #FFFFFF 0%, #F2EADA 100%);
+    --grad-cta: radial-gradient(600px 260px at 85% 0%, rgba(212, 175, 55, .22), transparent 65%),
+      linear-gradient(150deg, #FFFFFF 0%, #F7EFDC 100%);
+    --grad-spon: radial-gradient(420px 200px at 88% 0%, rgba(212, 175, 55, .18), transparent 70%),
+      linear-gradient(120deg, #FFFFFF 0%, #F7F1E3 100%);
 
     --shadow: 0 20px 46px -32px rgba(80, 62, 20, .35);
   }
