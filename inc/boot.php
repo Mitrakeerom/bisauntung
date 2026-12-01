@@ -19,6 +19,7 @@ require_once __DIR__ . '/media.php';
 require_once __DIR__ . '/slider.php';
 require_once __DIR__ . '/ui.php';
 require_once __DIR__ . '/suipay.php';
+require_once __DIR__ . '/turnstile.php';
 
 start_session();
 if (!db_skema_siap()) {

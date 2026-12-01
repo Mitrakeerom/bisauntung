@@ -23,6 +23,13 @@ if (trim((string) ($_POST['hp_hp'] ?? '')) !== '') {
     flash_set('bad', 'Pesanan tidak dapat diproses.');
     redirect('katalog.php');
 }
+// Verifikasi keamanan Cloudflare Turnstile (bila diaktifkan pengelola).
+$tsPesan = turnstile_periksa();
+if (!$tsPesan['ok']) {
+    old_set($_POST);
+    flash_set('bad', (string) $tsPesan['error']);
+    redirect($kembali);
+}
 if (!$p || $p['status'] !== 'aktif') {
     flash_set('bad', 'Produk tidak tersedia untuk dipesan.');
     redirect('katalog.php');

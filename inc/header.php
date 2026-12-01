@@ -130,6 +130,7 @@ $og_image  = trim((string) ($og_image ?? '')) !== ''
 <link rel="stylesheet" href="assets/sponsor.css?v=<?= $spon_v ?>">
 <?php $tema_v = (int) @filemtime(__DIR__ . '/../assets/tema.css'); ?>
 <link rel="stylesheet" href="assets/tema.css?v=<?= $tema_v ?>">
+<?php if (!empty($turnstile_perlu)): ?><?= turnstile_skrip() ?><?php endif; ?>
 </head>
 <body class="p-<?= e($page) ?>">
 

@@ -420,6 +420,9 @@
       data.set('aksi', aksi);
       data.set('wa', wa ? wa.value.trim() : '');
       if (nilai) data.set('otp_kode', nilai);
+      // Sertakan token Turnstile bila formulir memakai verifikasi keamanan.
+      var token = form.querySelector('input[name="cf-turnstile-response"]');
+      if (token && token.value) data.set('cf-turnstile-response', token.value);
       return fetch('otp.php', {
         method: 'POST',
         credentials: 'same-origin',
@@ -448,6 +451,15 @@
       }, 1000);
     }
 
+    function setelUlangTurnstile() {
+      // Token Turnstile hanya sekali pakai: minta token baru untuk kirim berikutnya
+      // maupun untuk submit formulir utama setelah "Kirim kode".
+      if (!window.turnstile || typeof window.turnstile.reset !== 'function') return;
+      var w = form.querySelector('.cf-turnstile');
+      if (!w) return;
+      try { window.turnstile.reset(w); } catch (e) {}
+    }
+
     function kirim(ev) {
       if (ev) ev.preventDefault();
       if (sibuk) return;
@@ -456,10 +468,16 @@
         if (wa) wa.focus();
         return;
       }
+      var tsInput = form.querySelector('input[name="cf-turnstile-response"]');
+      if (form.querySelector('.cf-turnstile') && (!tsInput || !tsInput.value)) {
+        tulis('Selesaikan verifikasi keamanan di bawah dulu, lalu kirim kode.', 'bad');
+        return;
+      }
       sibuk = true;
       tulis('Mengirim kode…', '');
       panggil('kirim').then(function (j) {
         sibuk = false;
+        setelUlangTurnstile();
         if (j.ok) {
           tulis(j.pesan || 'Kode dikirim. Periksa WhatsApp Anda.', 'ok');
           hitungMundur(60);
@@ -472,6 +490,7 @@
         }
       }).catch(function () {
         sibuk = false;
+        setelUlangTurnstile();
         tulis('Tidak dapat menghubungi server. Periksa koneksi lalu coba lagi.', 'bad');
       });
     }

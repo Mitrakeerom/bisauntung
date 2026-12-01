@@ -837,3 +837,8 @@
   .otp-row { flex-direction: column; }
   .otp-row .btn { width: 100%; }
 }
+
+/* Verifikasi keamanan Cloudflare Turnstile (checkout, lacak, kirim OTP). */
+.ts-wrap { margin: 4px 0 16px; }
+.ts-wrap .cf-turnstile { width: 100%; max-width: 100%; }
+.ts-wrap iframe { max-width: 100%; }

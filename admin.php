@@ -468,6 +468,47 @@ if (!$logged) {
             flash_set('ok', 'Data penyelenggara & perizinan disimpan.');
             redirect('admin.php?tab=pengaturan');
 
+        case 'set_turnstile':
+            if (!csrf_ok()) {
+                flash_set('bad', 'Sesi formulir kedaluwarsa.');
+                redirect('admin.php?tab=pengaturan');
+            }
+            $tsSiteBaru   = trim((string) ($_POST['turnstile_site'] ?? ''));
+            $tsSecretBaru = trim((string) ($_POST['turnstile_secret'] ?? ''));
+            if ($tsSiteBaru !== '' && !preg_match('/^[A-Za-z0-9_-]{10,64}$/', $tsSiteBaru)) {
+                flash_set('bad', 'Site key Turnstile tidak valid. Salin ulang dari dashboard Cloudflare.');
+                redirect('admin.php?tab=pengaturan#turnstile');
+            }
+            if ($tsSecretBaru !== '' && !preg_match('/^[A-Za-z0-9_-]{10,64}$/', $tsSecretBaru)) {
+                flash_set('bad', 'Secret key Turnstile tidak valid. Salin ulang dari dashboard Cloudflare.');
+                redirect('admin.php?tab=pengaturan#turnstile');
+            }
+            $tsSite   = $tsSiteBaru !== '' ? $tsSiteBaru : trim(settings_get('turnstile_site'));
+            $tsSecret = $tsSecretBaru !== '' ? $tsSecretBaru : trim(settings_get('turnstile_secret'));
+            $tsIngin  = !empty($_POST['turnstile_aktif']);
+            $tsAktif  = $tsIngin && $tsSite !== '' && $tsSecret !== '';
+            settings_set([
+                'turnstile_site'   => $tsSite,
+                'turnstile_secret' => $tsSecret,
+                'turnstile_aktif'  => $tsAktif ? '1' : '0',
+            ]);
+            log_add('pengaturan', 'Pengaturan Turnstile diperbarui (' . ($tsAktif ? 'aktif' : 'nonaktif') . ')');
+            if ($tsIngin && !$tsAktif) {
+                flash_set('bad', 'Disimpan, tetapi Turnstile belum aktif: isi site key dan secret key lebih dulu.');
+            } else {
+                flash_set('ok', 'Pengaturan Turnstile disimpan.');
+            }
+            redirect('admin.php?tab=pengaturan');
+
+        case 'turnstile_tes':
+            if (!csrf_ok()) {
+                flash_set('bad', 'Sesi formulir kedaluwarsa.');
+                redirect('admin.php?tab=pengaturan');
+            }
+            $tes = turnstile_tes();
+            flash_set(!empty($tes['ok']) ? 'ok' : 'bad', (string) $tes['pesan']);
+            redirect('admin.php?tab=pengaturan#turnstile');
+
         case 'set_suipay':
             if (!csrf_ok()) {
                 flash_set('bad', 'Sesi formulir kedaluwarsa.');
@@ -3284,6 +3325,40 @@ foreach ($waAsli as $b) {
             <button class="btn btn-gold" type="submit"><?= icon('check', 15) ?> Simpan penyelenggara</button>
           </div>
         </form>
+      </div>
+
+      <div class="adm-card" id="turnstile">
+        <h2>Verifikasi keamanan (Cloudflare Turnstile)</h2>
+        <p class="sub">Melindungi formulir checkout, lacak pesanan, dan kirim kode OTP dari bot. Pengunjung umumnya lolos tanpa klik; hanya yang dicurigai diminta mencentang.</p>
+        <p class="small" style="margin:0 0 12px">Buat widget di dashboard Cloudflare → <strong>Turnstile</strong> → Add widget (domain <code>bisauntung.com</code>, mode <em>Managed</em>), lalu salin site key dan secret key ke kolom di bawah.</p>
+        <form method="post" action="admin.php?tab=pengaturan" class="adm-form">
+          <?= csrf_field() ?>
+          <input type="hidden" name="aksi" value="set_turnstile">
+          <div class="field col-2">
+            <label><input type="checkbox" name="turnstile_aktif" value="1"<?= settings_get('turnstile_aktif') === '1' ? ' checked' : '' ?>> Aktifkan Turnstile pada formulir publik</label>
+            <span class="hint">Selama mati atau kunci belum lengkap, formulir berjalan seperti biasa tanpa verifikasi.</span>
+          </div>
+          <div class="form-grid">
+            <div class="field">
+              <label for="turnstile_site">Site key</label>
+              <input class="input" id="turnstile_site" name="turnstile_site" type="text" value="<?= e(turnstile_site()) ?>" placeholder="0x4AAAAAAA…" autocomplete="off">
+            </div>
+            <div class="field">
+              <label for="turnstile_secret">Secret key</label>
+              <input class="input" id="turnstile_secret" name="turnstile_secret" type="password" autocomplete="off" placeholder="<?= turnstile_secret() !== '' ? 'Tersimpan — kosongkan bila tidak diganti' : '0x4AAAAAAA…' ?>">
+              <span class="hint">Hanya disimpan di server dan tidak ditampilkan kembali.</span>
+            </div>
+          </div>
+          <div class="adm-actions">
+            <button class="btn btn-gold" type="submit"><?= icon('check', 15) ?> Simpan pengaturan Turnstile</button>
+          </div>
+        </form>
+        <form method="post" action="admin.php?tab=pengaturan#turnstile" style="margin-top:10px">
+          <?= csrf_field() ?>
+          <input type="hidden" name="aksi" value="turnstile_tes">
+          <button class="btn btn-ghost btn-sm" type="submit"<?= (turnstile_site() !== '' && turnstile_secret() !== '') ? '' : ' disabled' ?>><?= icon('shield', 14) ?> Tes kunci</button>
+        </form>
+        <p class="adm-note" style="margin-top:10px">Status saat ini: <strong><?= turnstile_aktif() ? 'aktif' : 'nonaktif' ?></strong>. Untuk mencoba alur sebelum kunci produksi dipasang, Cloudflare menyediakan kunci uji: site key <code>1x00000000000000000000AA</code> dan secret key <code>1x0000000000000000000000000000000AA</code> (selalu lolos).</p>
       </div>
 
       <div class="adm-card" id="cron">

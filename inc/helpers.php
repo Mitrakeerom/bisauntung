@@ -446,7 +446,7 @@ function redirect(string $to): never
 function old_set(array $post): void
 {
     start_session();
-    unset($post['csrf'], $post['hp_hp']);
+    unset($post['csrf'], $post['hp_hp'], $post['cf-turnstile-response']);
     $_SESSION['old'] = $post;
 }
 

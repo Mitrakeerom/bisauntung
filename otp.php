@@ -73,6 +73,11 @@ if (!csrf_ok()) {
 
 switch ($aksi) {
     case 'kirim':
+        // Verifikasi keamanan Cloudflare Turnstile (bila diaktifkan pengelola).
+        $tsOtp = turnstile_periksa();
+        if (!$tsOtp['ok']) {
+            otp_jawab($mintaJson, ['ok' => false, 'error' => (string) $tsOtp['error']], $kembali);
+        }
         // Simpan isian formulir agar pembeli tidak perlu mengetik ulang setelah redirect (tanpa JS).
         if (!$mintaJson) {
             old_set($_POST);

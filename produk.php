@@ -69,6 +69,8 @@ $page_desc  = cut((string) ($p['ringkasan'] !== '' ? $p['ringkasan'] : $p['deskr
 if ($galeri) {
     $og_image = img_src((string) $galeri[0]);
 }
+// Muat skrip Turnstile hanya bila formulir pembelian tampil dan fitur aktif.
+$turnstile_perlu = $tersedia && turnstile_aktif();
 
 require __DIR__ . '/inc/header.php';
 ?>
@@ -316,6 +318,7 @@ require __DIR__ . '/inc/header.php';
                 <span>Saya sudah membaca <a href="tentang.php#syarat">syarat &amp; ketentuan kupon</a>: kupon dikunci saat pesanan dibuat, dan dilepas kembali bila pesanan ditolak.</span>
               </label>
 
+              <?= turnstile_widget() ?>
               <div class="total-line">
                 <span class="muted">Total pembayaran</span>
                 <strong data-total><?= rp((int) $p['harga_kupon']) ?></strong>

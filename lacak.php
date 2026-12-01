@@ -16,6 +16,12 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         flash_set('bad', 'Sesi formulir kedaluwarsa. Silakan coba lagi.');
         redirect('lacak.php');
     }
+    // Verifikasi keamanan Cloudflare Turnstile (bila diaktifkan pengelola).
+    $tsLacak = turnstile_periksa();
+    if (!$tsLacak['ok']) {
+        flash_set('bad', (string) $tsLacak['error']);
+        redirect($otpKembali);
+    }
     $waPost = (string) ($_POST['wa'] ?? '');
     // Verifikasi nomor WhatsApp lewat OTP sebelum rincian pesanan ditampilkan.
     if ($otpAktif && !otp_sesi_ok($waPost, 'lacak')) {
@@ -57,6 +63,7 @@ $page       = 'pesanan';
 $page_title = 'Lacak pesanan — ' . SITE_NAME;
 $page_desc  = 'Lacak status pesanan kupon dan nomor undian Anda dengan kode pesanan + nomor WhatsApp.';
 $noindex    = true;
+$turnstile_perlu = turnstile_aktif();
 
 require __DIR__ . '/inc/header.php';
 ?>
@@ -97,6 +104,7 @@ require __DIR__ . '/inc/header.php';
               <input class="input" id="otp_kode" name="otp_kode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="<?= OTP_PANJANG ?>" placeholder="<?= OTP_PANJANG ?> digit dari WhatsApp" data-otp-kode>
             </div>
           <?php endif; ?>
+          <?= turnstile_widget() ?>
           <button class="btn btn-gold btn-block" type="submit"><?= icon('search', 16) ?> Lacak pesanan</button>
           <p class="small dim" style="margin-top:14px">Kode pesanan dan nomor WhatsApp harus cocok dengan data saat pemesanan.</p>
         </form>
